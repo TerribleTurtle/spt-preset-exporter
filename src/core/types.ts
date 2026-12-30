@@ -86,7 +86,7 @@ export interface PresetExportConfig {
   readonly stripAmmo?: boolean;
 }
 
-export type ExportFormat = 'presets' | 'assort';
+export type ExportFormat = 'presets' | 'assort' | 'quest-rewards' | 'weapon-builds';
 export type AssortOutputMode = 'wtt-custom-assort' | 'raw-assort';
 export type TraderCurrency = 'RUB' | 'USD' | 'EUR' | 'GP';
 export type LoyaltyLevel = 1 | 2 | 3 | 4;
@@ -222,3 +222,92 @@ export type ParseModLocaleResult =
       readonly ok: false;
       readonly error: string;
     };
+
+export interface SptWeaponBuild {
+  readonly Id: string;
+  readonly Name: string;
+  readonly Root: string;
+  readonly Items: readonly SptPresetItem[];
+}
+
+export interface WeaponBuildExportOptions {
+  readonly wrapSingleInArray: boolean;
+}
+
+export interface WeaponBuildConversionError {
+  readonly kind: 'missing-root';
+  readonly sourceKey: string;
+  readonly message: string;
+}
+
+export interface WeaponBuildConversionResult {
+  readonly builds: readonly SptWeaponBuild[];
+  readonly output: SptWeaponBuild | readonly SptWeaponBuild[] | null;
+  readonly selectedCount: number;
+  readonly exportedCount: number;
+  readonly errors: readonly WeaponBuildConversionError[];
+  readonly warnings: readonly string[];
+}
+
+export type QuestRewardStage = 'Started' | 'Success';
+
+export interface SptQuestRewardRootUpd extends PreservedWeaponUpd {
+  readonly StackObjectsCount: 1;
+}
+
+export interface SptQuestRewardItem {
+  readonly _id: string;
+  readonly _tpl: string;
+  readonly parentId?: string;
+  readonly slotId?: string;
+  readonly upd?: SptQuestRewardRootUpd | PreservedWeaponUpd;
+}
+
+export interface SptQuestReward {
+  readonly id: string;
+  readonly index: number;
+  readonly type: 'Item';
+  readonly target: string;
+  readonly value: '1';
+  readonly findInRaid: boolean;
+  readonly unknown: false;
+  readonly items: readonly SptQuestRewardItem[];
+}
+
+export type SptQuestRewardsOutput =
+  | { readonly Started: readonly SptQuestReward[] }
+  | { readonly Success: readonly SptQuestReward[] };
+
+export interface QuestRewardExportOptions {
+  readonly stage: QuestRewardStage;
+  readonly findInRaid: boolean;
+  readonly startIndex: number;
+}
+
+export interface QuestRewardConversionError {
+  readonly kind: 'invalid-start-index' | 'missing-root';
+  readonly sourceKey?: string;
+  readonly message: string;
+}
+
+export interface QuestRewardConversionResult {
+  readonly rewards: readonly SptQuestReward[];
+  readonly output: SptQuestRewardsOutput | null;
+  readonly selectedCount: number;
+  readonly exportedCount: number;
+  readonly errors: readonly QuestRewardConversionError[];
+  readonly warnings: readonly string[];
+}
+
+export interface ZipEntryInput {
+  readonly path: string;
+  readonly content: string | Uint8Array;
+}
+
+export interface WttBundleParams {
+  readonly baseFilename: string;
+  readonly fallbackFilename?: string;
+  readonly presetsJson?: string;
+  readonly localesJson?: string;
+  readonly assortJson?: string;
+}

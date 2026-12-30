@@ -21,6 +21,14 @@ import {
 } from './core/convertAssort';
 import { convertBuildsToPresets, createInitialConfigs } from './core/convertPresets';
 import {
+  convertBuildsToQuestRewards,
+  createDefaultQuestRewardOptions,
+} from './core/convertQuestRewards';
+import {
+  convertBuildsToWeaponBuilds,
+  createDefaultWeaponBuildOptions,
+} from './core/convertWeaponBuilds';
+import {
   collectCustomDependencies,
   getBundledItemCount,
   parseModLocaleJson,
@@ -42,6 +50,8 @@ import type {
   ParsedWeaponBuild,
   PresetExportConfig,
   ProfileSourceFormat,
+  QuestRewardExportOptions,
+  WeaponBuildExportOptions,
 } from './core/types';
 
 interface LoadedSession {
@@ -83,6 +93,15 @@ export function App() {
   const [assortOverrides, setAssortOverrides] = useState<
     Readonly<Record<string, AssortItemOverride>>
   >({});
+  const [questRewardOptions, setQuestRewardOptions] = useState<QuestRewardExportOptions>(() =>
+    createDefaultQuestRewardOptions(),
+  );
+  const [weaponBuildOptions, setWeaponBuildOptions] = useState<WeaponBuildExportOptions>(() =>
+    createDefaultWeaponBuildOptions(),
+  );
+  const [baseFilename, setBaseFilename] = useState('');
+  const [includeAssortInPresetsZip, setIncludeAssortInPresetsZip] = useState(false);
+  const [includePresetsInAssortZip, setIncludePresetsInAssortZip] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [modLocale, setModLocale] = useState<LoadedModLocale | null>(null);
@@ -369,6 +388,55 @@ export function App() {
     return convertBuildsToAssort(session.builds, configs, assortOptions);
   }, [session, configs, assortOptions]);
 
+  const wttBundleAssortConversion = useMemo(() => {
+    if (assortOptions.mode === 'wtt-custom-assort') {
+      return assortConversion;
+    }
+    if (session === null || !includeAssortInPresetsZip) {
+      return {
+        assort: { items: [], barter_scheme: {}, loyal_level_items: {} },
+        wttOutput: null,
+        normalizedTraderKey: null,
+        selectedCount: 0,
+        exportedCount: 0,
+        errors: [],
+        warnings: [],
+      };
+    }
+    return convertBuildsToAssort(session.builds, configs, {
+      ...assortOptions,
+      mode: 'wtt-custom-assort',
+    });
+  }, [assortOptions, assortConversion, session, includeAssortInPresetsZip, configs]);
+
+  const questRewardConversion = useMemo(() => {
+    if (session === null) {
+      return {
+        rewards: [],
+        output: null,
+        selectedCount: 0,
+        exportedCount: 0,
+        errors: [],
+        warnings: [],
+      };
+    }
+    return convertBuildsToQuestRewards(session.builds, configs, questRewardOptions);
+  }, [session, configs, questRewardOptions]);
+
+  const weaponBuildConversion = useMemo(() => {
+    if (session === null) {
+      return {
+        builds: [],
+        output: null,
+        selectedCount: 0,
+        exportedCount: 0,
+        errors: [],
+        warnings: [],
+      };
+    }
+    return convertBuildsToWeaponBuilds(session.builds, configs, weaponBuildOptions);
+  }, [session, configs, weaponBuildOptions]);
+
   const assortErrorKeys = useMemo(() => {
     const keys = new Set<string>();
     for (const err of assortConversion.errors) {
@@ -378,6 +446,24 @@ export function App() {
     }
     return keys;
   }, [assortConversion.errors]);
+
+  const questRewardErrorKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const err of questRewardConversion.errors) {
+      if (err.sourceKey !== undefined) {
+        keys.add(err.sourceKey);
+      }
+    }
+    return keys;
+  }, [questRewardConversion.errors]);
+
+  const weaponBuildErrorKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const err of weaponBuildConversion.errors) {
+      keys.add(err.sourceKey);
+    }
+    return keys;
+  }, [weaponBuildConversion.errors]);
 
   const configByKey = useMemo(() => {
     const map = new Map<string, PresetExportConfig>();
@@ -532,6 +618,14 @@ export function App() {
       conflictWeaponTpls.has(build.baseWeaponTpl);
     const hasAssortError =
       exportFormat === 'assort' && cfg.selected && assortErrorKeys.has(build.sourceKey);
+    const hasQuestRewardError =
+      exportFormat === 'quest-rewards' &&
+      cfg.selected &&
+      questRewardErrorKeys.has(build.sourceKey);
+    const hasWeaponBuildError =
+      exportFormat === 'weapon-builds' &&
+      cfg.selected &&
+      weaponBuildErrorKeys.has(build.sourceKey);
     const hasCustomAssortOverride =
       exportFormat === 'assort' && assortOverrides[build.sourceKey] !== undefined;
 
@@ -577,7 +671,11 @@ export function App() {
               >
                 {cfg.name}
               </span>
-              {hasIdIssue || hasEncConflict || hasAssortError ? (
+              {hasIdIssue ||
+              hasEncConflict ||
+              hasAssortError ||
+              hasQuestRewardError ||
+              hasWeaponBuildError ? (
                 <AlertTriangleIcon className="h-3.5 w-3.5 shrink-0 text-[var(--danger-text)]" />
               ) : null}
             </span>
@@ -683,7 +781,8 @@ export function App() {
                 SPT Preset Exporter
               </h1>
               <p className="truncate text-xs text-[var(--text-secondary)]">
-                Turn SPT weapon builds and stash guns into presets or trader assorts
+                Turn SPT weapon builds and stash guns into presets, trader assorts, quest rewards,
+                or shareable builds
               </p>
             </div>
           </div>
@@ -802,10 +901,11 @@ export function App() {
                   </h2>
                   <p className="mt-1.5 max-w-[65ch] text-sm leading-relaxed text-[var(--text-secondary)]">
                     Pulls out your saved weapon builds and PMC stash/equipped guns so you can export{' '}
-                    <code translate="no">ItemPresets</code> or Trader Assort files. Works with SPT
-                    3.11, 4.x, and 5.0 profiles, single build exports, or{' '}
-                    <code translate="no">ItemPresets</code> files. Everything stays on your
-                    computer.
+                    <code translate="no">ItemPresets</code>, Trader Assort schemes, Quest Reward
+                    snippets, standalone <code translate="no">weaponBuilds</code>, or WTT{' '}
+                    <code translate="no">.zip</code> bundles. Works with SPT 3.11, 4.x, and 5.0
+                    profiles, single build exports, or <code translate="no">ItemPresets</code>{' '}
+                    files. Everything stays on your computer.
                   </p>
                 </div>
               </div>
@@ -1189,8 +1289,15 @@ export function App() {
             <ExportPreview
               exportFormat={exportFormat}
               onExportFormatChange={setExportFormat}
+              baseFilename={baseFilename}
+              onBaseFilenameChange={setBaseFilename}
+              includeAssortInPresetsZip={includeAssortInPresetsZip}
+              onIncludeAssortInPresetsZipChange={setIncludeAssortInPresetsZip}
+              includePresetsInAssortZip={includePresetsInAssortZip}
+              onIncludePresetsInAssortZipChange={setIncludePresetsInAssortZip}
               conversion={conversion}
               assortConversion={assortConversion}
+              wttBundleAssortConversion={wttBundleAssortConversion}
               assortOptions={assortOptions}
               customTraderId={customTraderId}
               useCustomTraderId={useCustomTraderId}
@@ -1199,6 +1306,12 @@ export function App() {
               onToggleCustomTraderId={setUseCustomTraderId}
               onCustomTraderIdChange={setCustomTraderId}
               onAssortDefaultsChange={setAssortDefaults}
+              questRewardConversion={questRewardConversion}
+              questRewardOptions={questRewardOptions}
+              onQuestRewardOptionsChange={setQuestRewardOptions}
+              weaponBuildConversion={weaponBuildConversion}
+              weaponBuildOptions={weaponBuildOptions}
+              onWeaponBuildOptionsChange={setWeaponBuildOptions}
               activeTab={activeTab}
               onTabChange={setActiveTab}
               onAnnounce={setAnnouncement}

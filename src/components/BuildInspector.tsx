@@ -581,53 +581,53 @@ export function BuildInspector({
         ) : null}
 
         <div className="space-y-3">
-          {exportFormat === 'presets' ? (
-            <>
-              <div className="min-w-0">
-                <label
-                  htmlFor={nameInputId}
-                  className="block text-xs font-medium text-[var(--text-primary)]"
-                >
-                  Preset name
-                </label>
-                <input
-                  id={nameInputId}
-                  name="presetName"
-                  type="text"
-                  autoComplete="off"
-                  value={config.name}
-                  onChange={(e) => {
-                    onChange({ name: e.target.value });
-                  }}
-                  placeholder="M4A1 Recce Block II…"
-                  className="mt-1.5 block min-h-[42px] w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)]"
-                />
-              </div>
+          {exportFormat === 'presets' || exportFormat === 'weapon-builds' ? (
+            <div className="min-w-0">
+              <label
+                htmlFor={nameInputId}
+                className="block text-xs font-medium text-[var(--text-primary)]"
+              >
+                {exportFormat === 'presets' ? 'Preset name' : 'Build name'}
+              </label>
+              <input
+                id={nameInputId}
+                name="presetName"
+                type="text"
+                autoComplete="off"
+                value={config.name}
+                onChange={(e) => {
+                  onChange({ name: e.target.value });
+                }}
+                placeholder="M4A1 Recce Block II…"
+                className="mt-1.5 block min-h-[42px] w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)]"
+              />
+            </div>
+          ) : null}
 
-              <div className="flex min-h-[44px] items-start gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 hover:border-[var(--border-strong)]">
-                <input
-                  id={changeNameId}
-                  type="checkbox"
-                  checked={config.changeWeaponName}
-                  onChange={(e) => {
-                    onChange({ changeWeaponName: e.target.checked });
-                  }}
-                  className="tactical-checkbox mt-0.5"
-                />
-                <label
-                  htmlFor={changeNameId}
-                  className="min-w-0 flex-1 cursor-pointer text-xs leading-relaxed"
-                >
-                  <span className="block font-medium text-[var(--text-primary)]">
-                    Show this name in-game
-                  </span>
-                  <span className="text-[var(--text-secondary)]">
-                    Adds an entry to <code translate="no">en.json</code> so SPT shows your preset
-                    name instead of a random ID.
-                  </span>
-                </label>
-              </div>
-            </>
+          {exportFormat === 'presets' ? (
+            <div className="flex min-h-[44px] items-start gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 hover:border-[var(--border-strong)]">
+              <input
+                id={changeNameId}
+                type="checkbox"
+                checked={config.changeWeaponName}
+                onChange={(e) => {
+                  onChange({ changeWeaponName: e.target.checked });
+                }}
+                className="tactical-checkbox mt-0.5"
+              />
+              <label
+                htmlFor={changeNameId}
+                className="min-w-0 flex-1 cursor-pointer text-xs leading-relaxed"
+              >
+                <span className="block font-medium text-[var(--text-primary)]">
+                  Show this name in-game
+                </span>
+                <span className="text-[var(--text-secondary)]">
+                  Adds an entry to <code translate="no">en.json</code> so SPT shows your preset
+                  name instead of a random ID.
+                </span>
+              </label>
+            </div>
           ) : null}
 
           <div className="flex min-h-[44px] items-start gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 hover:border-[var(--border-strong)]">
@@ -711,10 +711,10 @@ export function BuildInspector({
         </div>
 
         <div className="border-t border-[var(--border-subtle)] pt-4">
-          {exportFormat === 'assort' ? (
+          {exportFormat !== 'presets' ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs">
               <span className="text-[var(--text-secondary)]">
-                Fresh 24-hex item IDs are minted for this weapon and its attachments.
+                Fresh 24-hex IDs are minted for this weapon and its attachments.
               </span>
               <button
                 type="button"
