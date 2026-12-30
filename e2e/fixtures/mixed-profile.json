@@ -1,0 +1,142 @@
+{
+  "info": {
+    "id": "66f0d0000000000000000001",
+    "username": "E2EOperator",
+    "edition": "SPT E2E Fixture"
+  },
+  "userbuilds": {
+    "weaponBuilds": [
+      {
+        "Id": "66f0d1000000000000000001",
+        "Name": "M4A1 Loaded Custom",
+        "Root": "66f0d1100000000000000001",
+        "Items": [
+          {
+            "_id": "66f0d1100000000000000001",
+            "_tpl": "5447a9cd4bdc2dbd208b4567",
+            "upd": {
+              "Repairable": { "MaxDurability": 100, "Durability": 94.5 },
+              "FireMode": { "FireMode": "fullauto" },
+              "SpawnedInSession": true
+            }
+          },
+          {
+            "_id": "66f0d1100000000000000002",
+            "_tpl": "55d4b9964bdc2d1d4e8b456e",
+            "parentId": "66f0d1100000000000000001",
+            "slotId": "mod_pistol_grip"
+          },
+          {
+            "_id": "66f0d1100000000000000003",
+            "_tpl": "55d4887d4bdc2d962f8b4570",
+            "parentId": "66f0d1100000000000000001",
+            "slotId": "mod_magazine"
+          },
+          {
+            "_id": "66f0d1100000000000000004",
+            "_tpl": "54527a984bdc2d4e668b4567",
+            "parentId": "66f0d1100000000000000003",
+            "slotId": "cartridges",
+            "upd": { "StackObjectsCount": 30 }
+          },
+          {
+            "_id": "66f0d1100000000000000005",
+            "_tpl": "54527a984bdc2d4e668b4567",
+            "parentId": "66f0d1100000000000000001",
+            "slotId": "patron_in_weapon"
+          },
+          {
+            "_id": "66f0d1100000000000000006",
+            "_tpl": "69ee0000aaaa111122220001",
+            "parentId": "66f0d1100000000000000001",
+            "slotId": "mod_handguard"
+          }
+        ]
+      },
+      {
+        "Id": "66f0d1000000000000000002",
+        "Name": "AK-74N Folded Custom",
+        "Root": "66f0d1200000000000000001",
+        "Items": [
+          {
+            "_id": "66f0d1200000000000000001",
+            "_tpl": "69ee0000aaaa111122220003",
+            "location": { "x": 0, "y": 0, "r": 0 },
+            "upd": {
+              "Repairable": { "MaxDurability": 100, "Durability": 88.0 },
+              "FireMode": { "FireMode": "single" },
+              "Foldable": { "Folded": true }
+            }
+          },
+          {
+            "_id": "66f0d1200000000000000002",
+            "_tpl": "69ee0000aaaa111122220002",
+            "parentId": "66f0d1200000000000000001",
+            "slotId": "mod_muzzle"
+          },
+          {
+            "_id": "66f0d1200000000000000003",
+            "_tpl": "5649b1c04bdc2d16268b457c",
+            "parentId": "66f0d1200000000000000001",
+            "slotId": "mod_stock"
+          }
+        ]
+      }
+    ]
+  },
+  "characters": {
+    "pmc": {
+      "Inventory": {
+        "equipment": "66f0e0000000000000000001",
+        "stash": "66f0e0000000000000000002",
+        "items": [
+          {
+            "_id": "66f0e0000000000000000001",
+            "_tpl": "55d7217a4bdc2d86028b456d"
+          },
+          {
+            "_id": "66f0e0000000000000000002",
+            "_tpl": "566abbc34bdc2d92178b4576"
+          },
+          {
+            "_id": "66f0e1000000000000000001",
+            "_tpl": "5447a9cd4bdc2dbd208b4567",
+            "parentId": "66f0e0000000000000000001",
+            "slotId": "FirstPrimaryWeapon"
+          },
+          {
+            "_id": "66f0e1000000000000000002",
+            "_tpl": "55d4b9964bdc2d1d4e8b456e",
+            "parentId": "66f0e1000000000000000001",
+            "slotId": "mod_pistol_grip"
+          },
+          {
+            "_id": "66f0e1000000000000000003",
+            "_tpl": "55d4887d4bdc2d962f8b4570",
+            "parentId": "66f0e1000000000000000001",
+            "slotId": "mod_magazine"
+          },
+          {
+            "_id": "66f0e2000000000000000001",
+            "_tpl": "5644bd2b4bdc2d3b4c8b4572",
+            "parentId": "66f0e0000000000000000002",
+            "slotId": "hideout",
+            "location": { "x": 0, "y": 0, "r": 0 }
+          },
+          {
+            "_id": "66f0e2000000000000000002",
+            "_tpl": "5649aa744bdc2ded0b8b457e",
+            "parentId": "66f0e2000000000000000001",
+            "slotId": "mod_muzzle"
+          },
+          {
+            "_id": "66f0e2000000000000000003",
+            "_tpl": "5649b1c04bdc2d16268b457c",
+            "parentId": "66f0e2000000000000000001",
+            "slotId": "mod_stock"
+          }
+        ]
+      }
+    }
+  }
+}

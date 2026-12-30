@@ -1,0 +1,21 @@
+{
+  "66f0f0000000000000000099": {
+    "_id": "66f0f0000000000000000099",
+    "_type": "Preset",
+    "_changeWeaponName": true,
+    "_name": "Merged M4 Preset",
+    "_parent": "66f0f1000000000000000001",
+    "_items": [
+      {
+        "_id": "66f0f1000000000000000001",
+        "_tpl": "5447a9cd4bdc2dbd208b4567"
+      },
+      {
+        "_id": "66f0f1000000000000000002",
+        "_tpl": "55d4b9964bdc2d1d4e8b456e",
+        "parentId": "66f0f1000000000000000001",
+        "slotId": "mod_pistol_grip"
+      }
+    ]
+  }
+}
