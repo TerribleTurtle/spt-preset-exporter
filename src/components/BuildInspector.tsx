@@ -522,7 +522,7 @@ export function BuildInspector({
                 </p>
                 <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                   {hasCustomAssort
-                    ? 'Overriding bulk defaults for this weapon.'
+                    ? 'Using custom pricing for this gun.'
                     : formatAssortOfferSummary(resolvedAssort)}
                 </p>
               </div>
@@ -534,7 +534,7 @@ export function BuildInspector({
                   }}
                   className="btn-press inline-flex min-h-[34px] shrink-0 items-center rounded-md border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-amber)] hover:text-[var(--text-primary)]"
                 >
-                  Use bulk defaults
+                  Reset to defaults
                 </button>
               ) : (
                 <button
@@ -648,7 +648,7 @@ export function BuildInspector({
                 <span>Strip loaded ammo</span>
                 {ammoItemCount > 0 ? (
                   <span className="rounded-full border border-[var(--accent-amber-border)] bg-[var(--accent-amber-bg)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--accent-amber)]">
-                    {ammoItemCount} {ammoItemCount === 1 ? 'ammo entry' : 'ammo entries'}
+                    {ammoItemCount} {ammoItemCount === 1 ? 'ammo item' : 'ammo items'}
                   </span>
                 ) : null}
               </span>
@@ -714,7 +714,7 @@ export function BuildInspector({
           {exportFormat !== 'presets' ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs">
               <span className="text-[var(--text-secondary)]">
-                Fresh 24-hex IDs are minted for this weapon and its attachments.
+                Generates fresh 24-hex IDs for this gun and its parts.
               </span>
               <button
                 type="button"
@@ -722,7 +722,7 @@ export function BuildInspector({
                 className="btn-press inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
               >
                 <RefreshIcon className="h-3.5 w-3.5" />
-                New item IDs
+                New IDs
               </button>
             </div>
           ) : (

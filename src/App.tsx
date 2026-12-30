@@ -741,7 +741,7 @@ export function App() {
         Skip to main content
       </a>
 
-      <div role="status" aria-live="polite" className="sr-only">
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {announcement}
       </div>
 
@@ -781,8 +781,7 @@ export function App() {
                 SPT Preset Exporter
               </h1>
               <p className="truncate text-xs text-[var(--text-secondary)]">
-                Turn SPT weapon builds and stash guns into presets, trader assorts, quest rewards,
-                or shareable builds
+                Turn SPT weapon builds into presets, trader assorts, quest rewards, or .zip packs
               </p>
             </div>
           </div>
@@ -850,7 +849,7 @@ export function App() {
             className="mb-4 flex items-center gap-2.5 rounded-lg border border-dashed border-[var(--accent-amber)] bg-[var(--accent-amber-bg)] px-4 py-2.5 text-xs font-medium text-[var(--accent-amber)]"
           >
             <UploadIcon className="h-4 w-4 shrink-0" />
-            <span>Drop a JSON file to load a different profile.</span>
+            <span>Drop a JSON file to open it (replaces your current builds).</span>
           </div>
         ) : null}
 
@@ -901,11 +900,11 @@ export function App() {
                   </h2>
                   <p className="mt-1.5 max-w-[65ch] text-sm leading-relaxed text-[var(--text-secondary)]">
                     Pulls out your saved weapon builds and PMC stash/equipped guns so you can export{' '}
-                    <code translate="no">ItemPresets</code>, Trader Assort schemes, Quest Reward
-                    snippets, standalone <code translate="no">weaponBuilds</code>, or WTT{' '}
-                    <code translate="no">.zip</code> bundles. Works with SPT 3.11, 4.x, and 5.0
-                    profiles, single build exports, or <code translate="no">ItemPresets</code>{' '}
-                    files. Everything stays on your computer.
+                    <code translate="no">ItemPresets</code>, trader assorts, quest rewards,
+                    standalone <code translate="no">weaponBuilds</code>, or a ready-to-drop WTT{' '}
+                    <code translate="no">.zip</code>. Works with SPT 3.11, 4.x, and 5.0 profiles,
+                    single build files, or <code translate="no">ItemPresets</code>. Everything stays
+                    on your computer.
                   </p>
                 </div>
               </div>
@@ -1006,12 +1005,12 @@ export function App() {
                 {modLocale !== null ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--accent-olive-bg)] px-4 py-2 text-xs text-[var(--accent-olive)]">
                     <span className="truncate">
-                      Custom mod names loaded in memory:{' '}
-                      <strong className="font-semibold">{modLocale.fileName}</strong> (
+                      Mod names from <strong className="font-semibold">{modLocale.fileName}</strong>{' '}
+                      (
                       <span className="tabular-nums">
                         {modLocale.count.toLocaleString('en-US')}
                       </span>{' '}
-                      {modLocale.count === 1 ? 'entry' : 'entries'})
+                      {modLocale.count === 1 ? 'entry' : 'entries'} · memory only)
                     </span>
                     <button
                       type="button"
@@ -1094,7 +1093,7 @@ export function App() {
                           <div>
                             <div className="mb-1.5 flex items-center justify-between gap-2 px-2">
                               <h3 className="text-[11px] font-semibold tracking-wide text-[var(--text-muted)] uppercase">
-                                Saved Builds{' '}
+                                Saved builds{' '}
                                 <span className="tabular-nums">({filteredSavedBuilds.length})</span>
                               </h3>
                               <button
@@ -1133,7 +1132,7 @@ export function App() {
                           >
                             <div className="mb-1.5 flex items-center justify-between gap-2 px-2">
                               <h3 className="text-[11px] font-semibold tracking-wide text-[var(--text-muted)] uppercase">
-                                Stash &amp; Equipped{' '}
+                                Stash &amp; equipped{' '}
                                 <span className="tabular-nums">
                                   ({filteredInventoryBuilds.length})
                                 </span>
@@ -1200,7 +1199,7 @@ export function App() {
                       <div className="space-y-2.5 border-t border-[var(--border-subtle)] p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="m-0 text-xs text-[var(--text-secondary)]">
-                            Selected builds reference these custom template IDs.
+                            Your selected builds use these custom mod parts.
                           </p>
                           <button
                             type="button"
@@ -1217,7 +1216,7 @@ export function App() {
                             ) : copiedDeps === 'failed' ? (
                               <>
                                 <AlertTriangleIcon className="h-3.5 w-3.5 text-[var(--danger-text)]" />
-                                Copy Failed
+                                Copy failed
                               </>
                             ) : (
                               <>

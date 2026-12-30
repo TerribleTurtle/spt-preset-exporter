@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "100% browser-local SPT profile weapon build to ItemPresets / WTT-CommonLib JSON exporter",
+  "description": "Browser-local SPT weapon build exporter for ItemPresets, Trader Assort, Quest Rewards, standalone weaponBuilds, and WTT .zip bundles",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

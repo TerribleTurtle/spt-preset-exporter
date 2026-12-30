@@ -191,7 +191,7 @@ export function PasteJsonDialog({
             disabled={text.trim().length === 0}
             className="btn-press inline-flex min-h-[40px] items-center rounded-md bg-[var(--accent-amber)] px-4 py-2 text-xs font-semibold text-[var(--accent-amber-ink)] hover:bg-[var(--accent-amber-hover)] disabled:cursor-not-allowed disabled:opacity-45"
           >
-            {hasActiveSession ? 'Replace Session' : 'Load JSON'}
+            {hasActiveSession ? 'Replace current' : 'Load JSON'}
           </button>
         </div>
       </form>

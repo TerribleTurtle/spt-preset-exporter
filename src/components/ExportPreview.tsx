@@ -144,7 +144,7 @@ export function ExportPreview({
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [startIndexDraft, setStartIndexDraft] = useState(() =>
-    Number.isInteger(questRewardOptions.startIndex) ? String(questRewardOptions.startIndex) : '0',
+    Number.isSafeInteger(questRewardOptions.startIndex) ? String(questRewardOptions.startIndex) : '',
   );
   const copyTimerRef = useRef<number | null>(null);
   const presetsTabRef = useRef<HTMLButtonElement | null>(null);
@@ -356,7 +356,7 @@ export function ExportPreview({
     if (!isWttZipFormat) return null;
     if (exportFormat === 'presets' && includeAssortInPresetsZip) {
       if (wttBundleAssortConversion.errors.length > 0) {
-        return `Fix Trader Assort errors (${wttBundleAssortConversion.errors[0]?.message ?? 'invalid settings'}) or uncheck assort bundling to include CustomAssortSchemes in the .zip.`;
+        return `Fix the Trader Assort error first (${wttBundleAssortConversion.errors[0]?.message ?? 'invalid settings'}), or uncheck Trader Assort to build the .zip.`;
       }
     }
     if (
@@ -365,7 +365,7 @@ export function ExportPreview({
       includePresetsInAssortZip
     ) {
       if (conversion.errors.length > 0) {
-        return `Fix ItemPresets ID errors (${conversion.errors[0]?.message ?? 'invalid preset ID'}) or uncheck preset bundling to include CustomWeaponPresets in the .zip.`;
+        return `Fix the Preset ID error first (${conversion.errors[0]?.message ?? 'invalid preset ID'}), or uncheck Presets to build the .zip.`;
       }
     }
     return null;
@@ -501,9 +501,9 @@ export function ExportPreview({
   return (
     <section
       aria-labelledby="output-heading"
-      className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)]"
+      className="workbench-scroll flex min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel-header)] px-4 py-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel-header)] px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <FileCodeIcon className="h-4 w-4 text-[var(--accent-amber)]" />
           <div className="min-w-0">
@@ -565,7 +565,7 @@ export function ExportPreview({
             ) : copiedKey === activeCopyKey && copyStatus === 'failed' ? (
               <>
                 <AlertTriangleIcon className="h-3.5 w-3.5 text-[var(--danger-text)]" />
-                Copy Failed
+                Copy failed
               </>
             ) : (
               <>
@@ -603,7 +603,7 @@ export function ExportPreview({
         </div>
       </div>
 
-      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2.5">
+      <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2.5">
         <fieldset className="m-0 border-0 p-0">
           <legend className="sr-only">Output format</legend>
           <div className="grid grid-cols-2 gap-1.5">
@@ -614,7 +614,7 @@ export function ExportPreview({
                 <label
                   key={opt.id}
                   htmlFor={radioId}
-                  className={`flex min-h-[38px] cursor-pointer items-center justify-center rounded-md border px-2.5 py-1.5 text-center text-xs font-medium transition-colors ${
+                  className={`flex min-h-[36px] cursor-pointer items-center justify-center rounded-md border px-2.5 py-1.5 text-center text-xs font-medium transition-colors ${
                     checked
                       ? 'border-[var(--accent-amber)] bg-[var(--accent-amber-bg)] text-[var(--accent-amber)]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
@@ -639,15 +639,41 @@ export function ExportPreview({
         </fieldset>
       </div>
 
-      <div className="space-y-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2.5">
+      <div className="shrink-0 space-y-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2.5">
         <div className="flex flex-wrap items-end gap-2.5">
           <div className="min-w-[180px] flex-1">
-            <label
-              htmlFor={baseFilenameInputId}
-              className="block text-xs font-medium text-[var(--text-primary)]"
-            >
-              Base filename
-            </label>
+            <div className="flex items-baseline justify-between gap-2">
+              <label
+                htmlFor={baseFilenameInputId}
+                className="block text-xs font-medium text-[var(--text-primary)]"
+              >
+                File name
+              </label>
+              <div className="flex flex-wrap items-center justify-end gap-2 text-[11px]">
+                {baseFilename.trim().length > 0 && safeBaseFilename !== baseFilename.trim() ? (
+                  <span translate="no" className="font-mono text-[var(--text-muted)]">
+                    → {safeBaseFilename}
+                  </span>
+                ) : null}
+                {exportFormat === 'presets' && activeTab === 'locales' ? (
+                  <span className="text-[var(--text-muted)]">
+                    Locales stay <code translate="no">en.json</code>
+                  </span>
+                ) : null}
+                {baseFilename.length > 0 ? (
+                  <button
+                    type="button"
+                    aria-label="Reset file name"
+                    onClick={() => {
+                      onBaseFilenameChange('');
+                    }}
+                    className="rounded px-1 py-0.5 font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  >
+                    Reset
+                  </button>
+                ) : null}
+              </div>
+            </div>
             <input
               id={baseFilenameInputId}
               name="baseFilename"
@@ -690,8 +716,8 @@ export function ExportPreview({
                 className="cursor-pointer text-xs font-medium text-[var(--text-primary)]"
               >
                 {exportFormat === 'presets'
-                  ? 'Include Trader Assort in .zip'
-                  : 'Include Presets + en.json in .zip'}
+                  ? 'Also pack Trader Assort'
+                  : 'Also pack Presets + en.json'}
               </label>
             </div>
           ) : null}
@@ -700,7 +726,7 @@ export function ExportPreview({
         {isWttZipFormat && bundleEntries.length > 0 ? (
           <p className="m-0 text-[11px] leading-relaxed text-[var(--text-muted)]">
             <span className="font-medium text-[var(--text-secondary)]">
-              <code translate="no">{safeBaseFilename}.zip</code> contents:
+              In <code translate="no">{safeBaseFilename}.zip</code>:
             </span>{' '}
             {bundleEntries.map((entry, idx) => (
               <span key={entry.path}>
@@ -715,7 +741,7 @@ export function ExportPreview({
       </div>
 
       {exportFormat === 'presets' ? (
-        <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 pt-1 sm:px-4">
+        <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 pt-1 sm:px-4">
           <div
             role="tablist"
             aria-label="Output tabs"
@@ -727,6 +753,7 @@ export function ExportPreview({
               type="button"
               role="tab"
               aria-selected={activeTab === 'presets'}
+              aria-controls="output-tabpanel"
               tabIndex={activeTab === 'presets' ? 0 : -1}
               onKeyDown={handleTabKeyDown}
               onClick={() => {
@@ -750,6 +777,7 @@ export function ExportPreview({
               type="button"
               role="tab"
               aria-selected={activeTab === 'locales'}
+              aria-controls="output-tabpanel"
               tabIndex={activeTab === 'locales' ? 0 : -1}
               onKeyDown={handleTabKeyDown}
               onClick={() => {
@@ -777,11 +805,11 @@ export function ExportPreview({
           </div>
         </div>
       ) : exportFormat === 'assort' ? (
-        <div className="space-y-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-3">
+        <div className="shrink-0 space-y-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <fieldset className="m-0 min-w-0 border-0 p-0">
               <legend className="block text-xs font-medium text-[var(--text-primary)]">
-                Assort shape
+                Assort format
               </legend>
               <div className="mt-1.5 grid grid-cols-2 gap-1">
                 {(
@@ -860,7 +888,7 @@ export function ExportPreview({
                 htmlFor={customTraderInputId}
                 className="block text-xs font-medium text-[var(--text-primary)]"
               >
-                Custom trader MongoId
+                Custom trader ID
               </label>
               <input
                 id={customTraderInputId}
@@ -900,7 +928,7 @@ export function ExportPreview({
             <summary className="flex min-h-[40px] cursor-pointer list-none items-center justify-between gap-2 px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] select-none hover:bg-[var(--bg-hover)]">
               <span className="inline-flex items-center gap-2">
                 <ChevronRightIcon className="disclosure-chevron h-3.5 w-3.5 text-[var(--text-muted)]" />
-                <span>Bulk defaults (all guns)</span>
+                <span>Default pricing (all guns)</span>
               </span>
               <span className="tabular-nums text-[var(--text-secondary)]">
                 {formatAssortOfferSummary(assortOptions.defaults)}
@@ -908,7 +936,7 @@ export function ExportPreview({
             </summary>
             <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3">
               <AssortSettingsFields
-                legend="Bulk trader assort defaults"
+                legend="Default trader assort pricing"
                 value={assortOptions.defaults}
                 onChange={onAssortDefaultsChange}
                 compact
@@ -917,7 +945,7 @@ export function ExportPreview({
           </details>
         </div>
       ) : exportFormat === 'quest-rewards' ? (
-        <div className="space-y-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-3">
+        <div className="shrink-0 space-y-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <fieldset className="m-0 min-w-0 border-0 p-0">
               <legend className="block text-xs font-medium text-[var(--text-primary)]">
@@ -1017,13 +1045,13 @@ export function ExportPreview({
               className="min-w-0 flex-1 cursor-pointer text-xs leading-relaxed"
             >
               <span className="font-medium text-[var(--text-primary)]">
-                Mark rewards Found in Raid (<code translate="no">findInRaid</code>)
+                Found in Raid (<code translate="no">findInRaid</code>)
               </span>
             </label>
           </div>
         </div>
       ) : (
-        <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-3">
+        <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-3">
           <div className="flex min-h-[40px] items-start gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 hover:border-[var(--border-strong)]">
             <input
               id={wrapArrayId}
@@ -1042,16 +1070,15 @@ export function ExportPreview({
                 Wrap single build in JSON array (<code translate="no">[...]</code>)
               </span>
               <span className="text-[var(--text-secondary)]">
-                Multiple builds always export as an array. Emits clean{' '}
-                <code translate="no">{'{ Id, Name, Root, Items }'}</code> without obsolete{' '}
-                <code translate="no">&quot;type&quot;: &quot;weapon&quot;</code>.
+                Multiple builds always export as an array. Uses standard{' '}
+                <code translate="no">{'{ Id, Name, Root, Items }'}</code> format.
               </span>
             </label>
           </div>
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2.5 text-xs">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2.5 text-xs">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <FolderIcon className="h-3.5 w-3.5 shrink-0 text-[var(--accent-amber)]" />
           {exportFormat === 'assort' ? (
@@ -1150,7 +1177,7 @@ export function ExportPreview({
       </div>
 
       {hasAlerts && (
-        <div className="space-y-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3">
+        <div className="workbench-scroll max-h-40 shrink-0 space-y-2 overflow-y-auto border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3">
           {bundleBlockingError !== null ? (
             <div
               role="alert"
@@ -1175,9 +1202,9 @@ export function ExportPreview({
                   >
                     <AlertTriangleIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>
-                      Bundled presets have more than one preset for {weaponName} (
-                      <code translate="no">{conflict.weaponTpl}</code>) with{' '}
-                      <code translate="no">_encyclopedia</code> enabled (
+                      More than one bundled preset for {weaponName} (
+                      <code translate="no">{conflict.weaponTpl}</code>) has{' '}
+                      <code translate="no">_encyclopedia</code> turned on (
                       {conflict.presetNames.join(', ')}). Turn it off on the extras so SPT doesn’t
                       crash on startup.
                     </span>
@@ -1303,6 +1330,7 @@ export function ExportPreview({
       )}
 
       <div
+        id={exportFormat === 'presets' ? 'output-tabpanel' : undefined}
         role={exportFormat === 'presets' ? 'tabpanel' : undefined}
         aria-labelledby={
           exportFormat === 'presets'
@@ -1312,14 +1340,20 @@ export function ExportPreview({
             : undefined
         }
         tabIndex={0}
-        className="workbench-scroll max-h-[60vh] min-h-[280px] flex-1 overflow-auto bg-[var(--bg-canvas)] p-4 lg:max-h-none"
+        className="workbench-scroll min-h-[220px] max-h-[60vh] flex-1 overflow-auto bg-[var(--bg-canvas)] p-4 lg:min-h-[220px] lg:max-h-none"
       >
         {exportFormat === 'assort' ? (
           !hasOutput ? (
             <p className="max-w-[60ch] text-sm leading-relaxed text-[var(--text-secondary)]">
-              {assortConversion.errors.length > 0
-                ? 'Fix the trader or pricing errors above to generate your assort JSON.'
-                : 'No builds selected yet. Check at least one build under Weapon builds to generate trader assort JSON.'}
+              {assortConversion.errors.length > 0 ? (
+                'Fix the trader or pricing errors above to generate your assort JSON.'
+              ) : (
+                <>
+                  No builds selected yet. Check at least one build under{' '}
+                  <strong className="font-medium text-[var(--text-primary)]">Weapon builds</strong>{' '}
+                  to generate your trader assort.
+                </>
+              )}
             </p>
           ) : (
             <pre
@@ -1332,9 +1366,15 @@ export function ExportPreview({
         ) : exportFormat === 'quest-rewards' ? (
           !hasOutput ? (
             <p className="max-w-[60ch] text-sm leading-relaxed text-[var(--text-secondary)]">
-              {questRewardConversion.errors.length > 0
-                ? 'Fix the quest reward errors above to generate your reward snippet.'
-                : 'No builds selected yet. Check at least one build under Weapon builds to generate quest reward JSON.'}
+              {questRewardConversion.errors.length > 0 ? (
+                'Fix the errors above to generate your quest rewards.'
+              ) : (
+                <>
+                  No builds selected yet. Check at least one build under{' '}
+                  <strong className="font-medium text-[var(--text-primary)]">Weapon builds</strong>{' '}
+                  to generate your quest rewards.
+                </>
+              )}
             </p>
           ) : (
             <pre
@@ -1347,9 +1387,15 @@ export function ExportPreview({
         ) : exportFormat === 'weapon-builds' ? (
           !hasOutput ? (
             <p className="max-w-[60ch] text-sm leading-relaxed text-[var(--text-secondary)]">
-              {weaponBuildConversion.errors.length > 0
-                ? 'Fix the build errors above to generate standalone WeaponBuild JSON.'
-                : 'No builds selected yet. Check at least one build under Weapon builds to generate standalone WeaponBuild JSON.'}
+              {weaponBuildConversion.errors.length > 0 ? (
+                'Fix the errors above to generate your weapon build JSON.'
+              ) : (
+                <>
+                  No builds selected yet. Check at least one build under{' '}
+                  <strong className="font-medium text-[var(--text-primary)]">Weapon builds</strong>{' '}
+                  to generate your weapon build JSON.
+                </>
+              )}
             </p>
           ) : (
             <pre
