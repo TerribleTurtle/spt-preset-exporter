@@ -14,7 +14,7 @@
     "sync:names": "node scripts/sync-item-names.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/ibm-plex-sans": "^5.2.6",
+    "@fontsource-variable/ibm-plex-sans": "^6.0.0",
     "@fontsource-variable/jetbrains-mono": "^5.2.6",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
