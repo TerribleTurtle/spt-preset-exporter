@@ -1,4 +1,10 @@
-import { createMongoIdGenerator, isValidMongoId, type MongoIdGenerator } from './mongoId';
+import {
+  createMongoIdGenerator,
+  createSeededMongoIdGenerator,
+  isValidMongoId,
+  mintRandomSeedHex,
+  type MongoIdGenerator,
+} from './mongoId';
 import type {
   ConversionError,
   ConversionResult,
@@ -102,6 +108,7 @@ export function createInitialConfigs(
     sourceKey: build.sourceKey,
     selected: true,
     presetId: idGenerator.next(),
+    itemIdSeed: mintRandomSeedHex(),
     name: build.name,
     changeWeaponName: true,
     keepWeaponState: false,
@@ -153,6 +160,7 @@ export function convertBuildsToPresets(
 
   const itemPresets: Record<string, SptPreset> = {};
   const locales: Record<string, string> = {};
+  const usedExportIds = new Set<string>(seenPresetIds);
   const encyclopediaByWeapon = new Map<
     string,
     { readonly presetIds: string[]; readonly presetNames: string[] }
@@ -186,9 +194,19 @@ export function convertBuildsToPresets(
     }
 
     // Mint fresh non-colliding 24-hex MongoIds for every item in the weapon tree.
+    // When a per-build itemIdSeed is provided, isolate its PRNG stream so edits/toggles on
+    // other builds never shift this build's item IDs, while still avoiding cross-build collisions.
+    const buildIdGen =
+      cfg.itemIdSeed !== undefined
+        ? createSeededMongoIdGenerator(cfg.itemIdSeed, usedExportIds)
+        : idGenerator;
+
     const oldToNewId = new Map<string, string>();
     for (const item of ordered) {
-      oldToNewId.set(item._id, idGenerator.next());
+      const minted = buildIdGen.next();
+      usedExportIds.add(minted);
+      idGenerator.reserve(minted);
+      oldToNewId.set(item._id, minted);
     }
 
     const rootOriginal = ordered[0];

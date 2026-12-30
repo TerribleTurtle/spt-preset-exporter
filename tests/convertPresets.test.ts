@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildAttachmentTree } from '../src/core/buildTree';
-import { convertBuildsToPresets } from '../src/core/convertPresets';
+import { convertBuildsToPresets, createInitialConfigs } from '../src/core/convertPresets';
 import { resolveItemName } from '../src/core/itemNames';
 import { createMongoIdGenerator, isValidMongoId } from '../src/core/mongoId';
 import type { ParsedWeaponBuild, PresetExportConfig } from '../src/core/types';
@@ -253,6 +253,23 @@ describe('convertBuildsToPresets', () => {
       makeDeterministicGen(),
     );
     expect(dupOutput.errors.some((e) => e.kind === 'duplicate-preset-id')).toBe(true);
+  });
+
+  it('keeps sibling build item IDs isolated when per-build itemIdSeed is set', () => {
+    const buildA = makeSampleBuild({ sourceKey: 'a', name: 'Build A' });
+    const buildB = makeSampleBuild({ sourceKey: 'b', name: 'Build B' });
+
+    const initial = createInitialConfigs([buildA, buildB], makeDeterministicGen());
+    const firstRun = convertBuildsToPresets([buildA, buildB], initial);
+    const secondRun = convertBuildsToPresets(
+      [buildA, buildB],
+      initial.map((cfg) => (cfg.sourceKey === 'a' ? { ...cfg, selected: false } : cfg)),
+    );
+
+    const presetBId = initial[1]?.presetId ?? '';
+    expect(secondRun.itemPresets[presetBId]?._items).toEqual(
+      firstRun.itemPresets[presetBId]?._items,
+    );
   });
 });
 

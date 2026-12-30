@@ -29,10 +29,15 @@ export function PasteJsonDialog({ open, onClose, onImport }: PasteJsonDialogProp
     }
   }, [open]);
 
-  // Safari fallback for light-dismiss outside click when `closedBy` is unsupported.
+  // Enable native light-dismiss (`closedby="any"`) when supported, with Safari pointer fallback.
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (dialog === null || 'closedBy' in HTMLDialogElement.prototype) {
+    if (dialog === null) {
+      return;
+    }
+
+    if ('closedBy' in HTMLDialogElement.prototype) {
+      dialog.setAttribute('closedby', 'any');
       return;
     }
 

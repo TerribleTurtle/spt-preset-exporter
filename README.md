@@ -1,12 +1,52 @@
 # SPT Preset Exporter
 
-100% browser-local web tool for Single Player Tarkov (SPT 3.11 / 4.x / 5.0) modders: drop your profile JSON, pick saved weapon builds, and export ready-to-use `ItemPresets` / WTT-CommonLib JSON and locale snippets.
+100% browser-local web tool for Single Player Tarkov (SPT 3.11 / 4.x / 5.0) modders: drop your profile JSON, pick saved weapon builds, inspect attachments, and export ready-to-use `ItemPresets` / WTT-CommonLib JSON and Locale JSON.
 
-Planned live URL: `https://spt-presets.terribleturtles.dev`
+Live URL (planned): `https://spt-presets.terribleturtles.dev`
+
+## What it does
+
+- **Reads SPT profile & build JSON locally:** supports standard SPT 3.11 / 4.x / 5.0 profiles (`userbuilds.weaponBuilds`), legacy lowercase `weaponbuilds` (array or map), single weapon build exports (such as SPT Profile Editor exports), and existing `ItemPresets` dictionaries.
+- **Mints collision-free 24-hex MongoIds:** generates fresh preset and item IDs with automatic `parentId` chain remapping, guarantees the root weapon is `_items[0]`, and lets you edit any preset `_id` or regenerate IDs on demand.
+- **Cleans stash/profile fields:** strips `location` and `upd` metadata (`Repairable`, `SpawnedInSession`, grid coordinates) by default, with an opt-in toggle to keep `FireMode` and `Foldable`.
+- **Guards against `PresetHelper` crashes:** omits `_encyclopedia` by default and shows a crash warning plus same-weapon duplicate detection whenever `_encyclopedia` is toggled on.
+- **Exports both presets and locales:** live preview, Copy, and Download `.json` for `db/CustomWeaponPresets/*.json` (`globalTable.ItemPresets`) and `db/CustomLocales/en.json` (`<presetId>: "<name>"` entries for presets with `_changeWeaponName: true`).
+- **Offline part names:** bundles a static build-time `_tpl -> shortName` map (plain ID-to-name strings only; zero game icons, textures, models, or lore) and falls back cleanly to raw 24-hex IDs for custom modded parts.
 
 ## Privacy
 
-Everything runs locally in your browser. Your SPT profile file is never uploaded to any server.
+Everything runs locally in your browser. Your SPT profile file is never uploaded to any server, and the deployed site sets `connect-src 'none'` in `public/_headers` to enforce zero outbound runtime network requests.
+
+## Development
+
+```powershell
+npm install
+npm run dev
+```
+
+### Verification
+
+```powershell
+npm run typecheck && npm run lint && npm test -- --run && npm run build
+```
+
+### Refreshing offline item names
+
+Refresh `src/data/itemNames.json` from Tarkov.dev's public static JSON endpoint (`https://json.tarkov.dev/regular/items_en`, extracting `<24-hex-id> ShortName` entries only):
+
+```powershell
+npm run sync:names
+```
+
+## Deploying to Cloudflare Workers Static Assets
+
+This repo deploys as a pure static site using Cloudflare Workers Static Assets (`wrangler.jsonc` + `public/_headers`, with zero Worker runtime code):
+
+```powershell
+npm run build
+npx wrangler deploy --dry-run
+npx wrangler deploy
+```
 
 ## How this is built
 

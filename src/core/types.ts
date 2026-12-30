@@ -74,6 +74,7 @@ export interface PresetExportConfig {
   readonly sourceKey: string;
   readonly selected: boolean;
   readonly presetId: string;
+  readonly itemIdSeed?: string;
   readonly name: string;
   readonly changeWeaponName: boolean;
   readonly keepWeaponState: boolean;

@@ -32,6 +32,7 @@ export function ExportPreview({
   onTabChange,
   onAnnounce,
 }: ExportPreviewProps) {
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [copiedTab, setCopiedTab] = useState<ExportTabId | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const presetsTabRef = useRef<HTMLButtonElement | null>(null);
@@ -73,6 +74,7 @@ export function ExportPreview({
     try {
       await navigator.clipboard.writeText(activeJson);
       setCopiedTab(activeTab);
+      setCopyStatus('copied');
       onAnnounce(
         activeTab === 'presets'
           ? 'Copied ItemPresets JSON to clipboard.'
@@ -83,9 +85,19 @@ export function ExportPreview({
       }
       copyTimerRef.current = window.setTimeout(() => {
         setCopiedTab(null);
+        setCopyStatus('idle');
       }, 2200);
     } catch {
+      setCopiedTab(activeTab);
+      setCopyStatus('failed');
       onAnnounce('Clipboard access failed. Select the JSON preview and copy manually.');
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedTab(null);
+        setCopyStatus('idle');
+      }, 3000);
     }
   }
 
@@ -183,10 +195,15 @@ export function ExportPreview({
             }}
             className="btn-press inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-45"
           >
-            {copiedTab === activeTab ? (
+            {copiedTab === activeTab && copyStatus === 'copied' ? (
               <>
                 <CheckIcon className="h-3.5 w-3.5 text-[var(--accent-olive)]" />
                 Copied
+              </>
+            ) : copiedTab === activeTab && copyStatus === 'failed' ? (
+              <>
+                <AlertTriangleIcon className="h-3.5 w-3.5 text-[var(--danger-text)]" />
+                Copy Failed
               </>
             ) : (
               <>
@@ -243,9 +260,9 @@ export function ExportPreview({
             );
           })}
 
-          {conversion.warnings.map((warning) => (
+          {conversion.warnings.map((warning, index) => (
             <div
-              key={warning}
+              key={`${index}-${warning}`}
               className="flex items-start gap-2 rounded-md border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3 py-2 text-xs text-[var(--warning-text)]"
             >
               <AlertTriangleIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -259,7 +276,7 @@ export function ExportPreview({
         role="tabpanel"
         aria-labelledby={activeTab === 'presets' ? 'tab-presets' : 'tab-locales'}
         tabIndex={0}
-        className="workbench-scroll min-h-[280px] flex-1 overflow-auto bg-[var(--bg-canvas)] p-4"
+        className="workbench-scroll max-h-[60vh] min-h-[280px] flex-1 overflow-auto bg-[var(--bg-canvas)] p-4 lg:max-h-none"
       >
         {activeTab === 'presets' && conversion.exportedCount === 0 ? (
           <p className="text-sm text-[var(--text-secondary)]">

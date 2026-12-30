@@ -8,13 +8,13 @@ import {
   RefreshIcon,
   ShieldCheckIcon,
   UploadIcon,
+  XIcon,
 } from './components/Icons';
 import { PasteJsonDialog } from './components/PasteJsonDialog';
 import { convertBuildsToPresets, createInitialConfigs } from './core/convertPresets';
 import { getBundledItemCount, resolveItemName } from './core/itemNames';
 import {
   createMongoIdGenerator,
-  createSeededMongoIdGenerator,
   isValidMongoId,
   mintRandomSeedHex,
 } from './core/mongoId';
@@ -42,7 +42,6 @@ export function App() {
   const [session, setSession] = useState<LoadedSession | null>(null);
   const [configs, setConfigs] = useState<readonly PresetExportConfig[]>([]);
   const [activeBuildKey, setActiveBuildKey] = useState<string | null>(null);
-  const [itemIdSeed, setItemIdSeed] = useState<string>(() => mintRandomSeedHex());
   const [activeTab, setActiveTab] = useState<ExportTabId>('presets');
   const [searchQuery, setSearchQuery] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -57,10 +56,12 @@ export function App() {
 
   const bundledCount = useMemo(() => getBundledItemCount(), []);
 
-  function loadJsonText(rawText: string, sourceLabel: string): string | null {
+  function loadJsonText(rawText: string, sourceLabel: string, showPageError = true): string | null {
     const result = parseWeaponBuilds(rawText);
     if (!result.ok) {
-      setLoadError(result.error);
+      if (showPageError) {
+        setLoadError(result.error);
+      }
       return result.error;
     }
 
@@ -73,7 +74,6 @@ export function App() {
     });
     setConfigs(freshConfigs);
     setActiveBuildKey(result.builds[0]?.sourceKey ?? null);
-    setItemIdSeed(mintRandomSeedHex());
     setSearchQuery('');
     setLoadError(null);
     setAnnouncement(
@@ -131,18 +131,25 @@ export function App() {
   function regenerateSingleBuildIds(sourceKey: string) {
     const existingIds = configs
       .filter((cfg) => cfg.sourceKey !== sourceKey)
-      .map((cfg) => cfg.presetId);
+      .map((cfg) => cfg.presetId.trim());
     const idGen = createMongoIdGenerator({ reserved: existingIds });
     const nextPresetId = idGen.next();
-    updateConfig(sourceKey, { presetId: nextPresetId });
-    setItemIdSeed(mintRandomSeedHex());
+    updateConfig(sourceKey, {
+      presetId: nextPresetId,
+      itemIdSeed: mintRandomSeedHex(),
+    });
     setAnnouncement('Regenerated preset and item MongoIds for the active build.');
   }
 
   function regenerateAllIds() {
     const idGen = createMongoIdGenerator();
-    setConfigs((prev) => prev.map((cfg) => ({ ...cfg, presetId: idGen.next() })));
-    setItemIdSeed(mintRandomSeedHex());
+    setConfigs((prev) =>
+      prev.map((cfg) => ({
+        ...cfg,
+        presetId: idGen.next(),
+        itemIdSeed: mintRandomSeedHex(),
+      })),
+    );
     setAnnouncement('Regenerated all preset and item MongoIds.');
   }
 
@@ -167,9 +174,8 @@ export function App() {
         warnings: [],
       };
     }
-    const seededGen = createSeededMongoIdGenerator(itemIdSeed);
-    return convertBuildsToPresets(session.builds, configs, seededGen);
-  }, [session, configs, itemIdSeed]);
+    return convertBuildsToPresets(session.builds, configs);
+  }, [session, configs]);
 
   const configByKey = useMemo(() => {
     const map = new Map<string, PresetExportConfig>();
@@ -330,10 +336,22 @@ export function App() {
         {loadError !== null ? (
           <div
             role="alert"
-            className="mb-4 flex items-start gap-2.5 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-xs leading-relaxed text-[var(--danger-text)]"
+            className="mb-4 flex items-start justify-between gap-2.5 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-xs leading-relaxed text-[var(--danger-text)]"
           >
-            <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{loadError}</span>
+            <div className="flex items-start gap-2.5">
+              <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{loadError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setLoadError(null);
+              }}
+              aria-label="Dismiss error"
+              className="btn-press inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--danger-text)] hover:bg-[var(--bg-canvas)]"
+            >
+              <XIcon className="h-3.5 w-3.5" />
+            </button>
           </div>
         ) : null}
 
@@ -461,8 +479,8 @@ export function App() {
 
               {session.parseWarnings.length > 0 ? (
                 <div className="space-y-1.5 border-b border-[var(--border-subtle)] bg-[var(--warning-bg)] px-4 py-2.5 text-xs text-[var(--warning-text)]">
-                  {session.parseWarnings.map((warn) => (
-                    <p key={warn} className="m-0">
+                  {session.parseWarnings.map((warn, index) => (
+                    <p key={`${index}-${warn}`} className="m-0">
                       {warn}
                     </p>
                   ))}
@@ -653,7 +671,7 @@ export function App() {
         onClose={() => {
           setPasteOpen(false);
         }}
-        onImport={(rawJson) => loadJsonText(rawJson, 'pasted JSON')}
+        onImport={(rawJson) => loadJsonText(rawJson, 'pasted JSON', false)}
       />
     </div>
   );
