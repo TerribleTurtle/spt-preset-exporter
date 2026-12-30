@@ -1,5 +1,14 @@
 import type { AttachmentTreeResult, ParsedWeaponBuild, RawSptItem, SlotTreeNode } from './types';
 
+const MAX_TREE_DEPTH = 32;
+const MAX_TREE_NODES = 500;
+
+interface MutableSlotTreeNode {
+  readonly item: RawSptItem;
+  readonly slotId: string | null;
+  readonly children: MutableSlotTreeNode[];
+}
+
 export function buildAttachmentTree(build: ParsedWeaponBuild): AttachmentTreeResult {
   const byId = new Map<string, RawSptItem>();
   for (const item of build.items) {
@@ -8,7 +17,7 @@ export function buildAttachmentTree(build: ParsedWeaponBuild): AttachmentTreeRes
 
   const rootItem = byId.get(build.rootItemId) ?? null;
   if (rootItem === null) {
-    return { root: null, orphans: [...build.items] };
+    return { root: null, orphans: [...build.items], truncatedCount: 0 };
   }
 
   const childrenByParent = new Map<string, RawSptItem[]>();
@@ -21,26 +30,60 @@ export function buildAttachmentTree(build: ParsedWeaponBuild): AttachmentTreeRes
     }
   }
 
-  const visited = new Set<string>();
+  const rootNode: MutableSlotTreeNode = {
+    item: rootItem,
+    slotId: null,
+    children: [],
+  };
 
-  function buildNode(item: RawSptItem, isRoot: boolean): SlotTreeNode {
-    visited.add(item._id);
-    const directChildren = childrenByParent.get(item._id) ?? [];
-    const childNodes: SlotTreeNode[] = [];
+  const visited = new Set<string>([rootItem._id]);
+  const queue: Array<{
+    readonly item: RawSptItem;
+    readonly depth: number;
+    readonly node: MutableSlotTreeNode | null;
+  }> = [{ item: rootItem, depth: 0, node: rootNode }];
+
+  let head = 0;
+  let renderedNodes = 1;
+  let truncatedCount = 0;
+
+  // Iterative BFS bounds both call-stack depth and DOM node count on untrusted inputs
+  // while still traversing all reachable nodes so orphan reporting stays accurate.
+  while (head < queue.length) {
+    const current = queue[head];
+    head += 1;
+    if (current === undefined) break;
+
+    const directChildren = childrenByParent.get(current.item._id);
+    if (directChildren === undefined) continue;
+
     for (const child of directChildren) {
-      if (!visited.has(child._id)) {
-        childNodes.push(buildNode(child, false));
+      if (visited.has(child._id)) continue;
+      visited.add(child._id);
+
+      const nextDepth = current.depth + 1;
+      if (
+        current.node !== null &&
+        nextDepth <= MAX_TREE_DEPTH &&
+        renderedNodes < MAX_TREE_NODES
+      ) {
+        const childNode: MutableSlotTreeNode = {
+          item: child,
+          slotId: child.slotId ?? null,
+          children: [],
+        };
+        current.node.children.push(childNode);
+        renderedNodes += 1;
+        queue.push({ item: child, depth: nextDepth, node: childNode });
+      } else {
+        truncatedCount += 1;
+        queue.push({ item: child, depth: nextDepth, node: null });
       }
     }
-    return {
-      item,
-      slotId: isRoot ? null : (item.slotId ?? null),
-      children: childNodes,
-    };
   }
 
-  const root = buildNode(rootItem, true);
   const orphans = build.items.filter((item) => !visited.has(item._id));
+  const root: SlotTreeNode = rootNode;
 
-  return { root, orphans };
+  return { root, orphans, truncatedCount };
 }

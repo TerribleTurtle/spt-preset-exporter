@@ -19,7 +19,7 @@ import {
   isValidMongoId,
   mintRandomSeedHex,
 } from './core/mongoId';
-import { parseWeaponBuilds } from './core/parseProfile';
+import { MAX_PROFILE_BYTES, parseWeaponBuilds } from './core/parseProfile';
 import { SAMPLE_PROFILE_JSON } from './core/sampleProfile';
 import type { ParsedWeaponBuild, PresetExportConfig, ProfileSourceFormat } from './core/types';
 
@@ -29,8 +29,6 @@ interface LoadedSession {
   readonly builds: readonly ParsedWeaponBuild[];
   readonly parseWarnings: readonly string[];
 }
-
-const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 const FORMAT_LABELS: Readonly<Record<ProfileSourceFormat, string>> = {
   'spt-profile': 'SPT Profile',
@@ -86,7 +84,7 @@ export function App() {
   }
 
   async function handleFileLoad(file: File) {
-    if (file.size > MAX_UPLOAD_BYTES) {
+    if (file.size > MAX_PROFILE_BYTES) {
       setLoadError(
         `“${file.name}” is larger than 50 MB. SPT profile JSON files are normally under 10 MB—check that you picked the right file.`,
       );

@@ -208,7 +208,35 @@ function extractRawBuilds(root: unknown): {
   return null;
 }
 
-export function parseWeaponBuilds(input: string): ParseWeaponBuildsResult {
+export const MAX_PROFILE_BYTES = 50 * 1024 * 1024;
+
+export interface ParseWeaponBuildsOptions {
+  readonly maxBytes?: number;
+}
+
+function exceedsByteLimit(input: string, maxBytes: number): boolean {
+  if (input.length > maxBytes) {
+    return true;
+  }
+  if (input.length > Math.floor(maxBytes / 3)) {
+    return new Blob([input]).size > maxBytes;
+  }
+  return false;
+}
+
+export function parseWeaponBuilds(
+  input: string,
+  options: ParseWeaponBuildsOptions = {},
+): ParseWeaponBuildsResult {
+  const maxBytes = options.maxBytes ?? MAX_PROFILE_BYTES;
+  if (exceedsByteLimit(input, maxBytes)) {
+    const limitMb = Math.max(1, Math.round(maxBytes / (1024 * 1024)));
+    return {
+      ok: false,
+      error: `Input is larger than ${limitMb} MB. SPT profile JSON files are normally under 10 MB—check that you picked the right file.`,
+    };
+  }
+
   const trimmed = input.trim();
   if (trimmed.length === 0) {
     return {

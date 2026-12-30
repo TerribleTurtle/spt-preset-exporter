@@ -291,6 +291,82 @@ describe('buildAttachmentTree & resolveItemName', () => {
     expect(tree.root?.children[0]?.slotId).toBe('mod_reciever');
     expect(tree.root?.children[0]?.children[0]?.item._tpl).toBe(BARREL_TPL);
     expect(tree.orphans).toHaveLength(0);
+    expect(tree.truncatedCount).toBe(0);
+  });
+
+  it('handles deep parent chains iteratively without stack overflow and caps rendered nodes', () => {
+    const depth = 5000;
+    const items = Array.from({ length: depth }, (_, i) => ({
+      _id: String(i).padStart(24, '0'),
+      _tpl: i === 0 ? M4_TPL : BARREL_TPL,
+      ...(i > 0
+        ? { parentId: String(i - 1).padStart(24, '0'), slotId: 'mod_barrel' }
+        : {}),
+    }));
+
+    const deepBuild = makeSampleBuild({
+      rootItemId: items[0]?._id ?? '',
+      items,
+    });
+
+    const tree = buildAttachmentTree(deepBuild);
+    expect(tree.root?.item._id).toBe(items[0]?._id);
+    expect(tree.orphans).toHaveLength(0);
+    expect(tree.truncatedCount).toBeGreaterThan(0);
+
+    // Measure actual depth of returned tree to ensure UI recursion is bounded
+    let maxDepth = 0;
+    let cursor = tree.root;
+    while (cursor !== null && cursor.children.length > 0) {
+      maxDepth += 1;
+      cursor = cursor.children[0] ?? null;
+    }
+    expect(maxDepth).toBeLessThanOrEqual(32);
+
+    const converted = convertBuildsToPresets(
+      [deepBuild],
+      [
+        {
+          sourceKey: deepBuild.sourceKey,
+          selected: true,
+          presetId: '67aa00000000000000000077',
+          name: 'Deep Chain',
+          changeWeaponName: false,
+          keepWeaponState: false,
+          includeEncyclopedia: false,
+        },
+      ],
+      makeDeterministicGen(),
+    );
+    expect(converted.errors).toHaveLength(0);
+    expect(converted.itemPresets['67aa00000000000000000077']?._items).toHaveLength(depth);
+  });
+
+  it('caps overly wide attachment trees while keeping orphan counts accurate', () => {
+    const rootId = '660000000000000000000000';
+    const wideItems = [
+      { _id: rootId, _tpl: M4_TPL },
+      ...Array.from({ length: 600 }, (_, i) => ({
+        _id: String(i + 1).padStart(24, '0'),
+        _tpl: BARREL_TPL,
+        parentId: rootId,
+        slotId: 'mod_barrel',
+      })),
+      {
+        _id: '66000000000000000000ffff',
+        _tpl: RECEIVER_TPL,
+        parentId: 'missing_parent',
+        slotId: 'mod_reciever',
+      },
+    ];
+
+    const tree = buildAttachmentTree(
+      makeSampleBuild({ rootItemId: rootId, items: wideItems }),
+    );
+    expect(tree.root?.children.length).toBeLessThan(600);
+    expect(tree.truncatedCount).toBeGreaterThan(0);
+    expect(tree.orphans).toHaveLength(1);
+    expect(tree.orphans[0]?._id).toBe('66000000000000000000ffff');
   });
 
   it('resolves bundled offline item names for the sample profile while preserving custom IDs', () => {

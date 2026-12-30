@@ -138,4 +138,34 @@ describe('parseWeaponBuilds', () => {
     expect(result.builds[0]?.name).toBe('Valid M4');
     expect(result.warnings.length).toBeGreaterThan(0);
   });
+
+  it('rejects oversized ASCII and multi-byte UTF-8 inputs before JSON.parse', () => {
+    const oversized = JSON.stringify({
+      Id: '6600000000000000000000ee',
+      Name: 'A'.repeat(2048),
+      Root: ROOT_ID,
+      Items: [{ _id: ROOT_ID, _tpl: M4_TPL }],
+    });
+
+    const asciiResult = parseWeaponBuilds(oversized, { maxBytes: 1024 });
+    expect(asciiResult.ok).toBe(false);
+    if (!asciiResult.ok) {
+      expect(asciiResult.error).toMatch(/larger than/i);
+    }
+
+    // 400 UTF-16 code units of 3-byte UTF-8 chars = 1,200 bytes > 1,024 byte cap
+    const multibyteOversized = JSON.stringify({
+      Id: '6600000000000000000000ef',
+      Name: 'あ'.repeat(400),
+      Root: ROOT_ID,
+      Items: [{ _id: ROOT_ID, _tpl: M4_TPL }],
+    });
+    expect(multibyteOversized.length).toBeLessThan(1024);
+
+    const utf8Result = parseWeaponBuilds(multibyteOversized, { maxBytes: 1024 });
+    expect(utf8Result.ok).toBe(false);
+    if (!utf8Result.ok) {
+      expect(utf8Result.error).toMatch(/larger than/i);
+    }
+  });
 });

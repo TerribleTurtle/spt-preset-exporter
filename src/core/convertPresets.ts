@@ -78,8 +78,10 @@ function collectReachableItems(build: ParsedWeaponBuild): {
   const queue: RawSptItem[] = [root];
   visited.add(root._id);
 
-  while (queue.length > 0) {
-    const current = queue.shift();
+  let head = 0;
+  while (head < queue.length) {
+    const current = queue[head];
+    head += 1;
     if (current === undefined) break;
     ordered.push(current);
 

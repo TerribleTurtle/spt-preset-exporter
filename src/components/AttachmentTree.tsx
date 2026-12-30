@@ -90,6 +90,14 @@ export function AttachmentTree({ tree }: AttachmentTreeProps) {
         <TreeBranch node={tree.root} depth={0} />
       </ul>
 
+      {tree.truncatedCount > 0 ? (
+        <p className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+          Attachment tree preview truncated for responsiveness ({tree.truncatedCount} additional
+          reachable {tree.truncatedCount === 1 ? 'part' : 'parts'} hidden; all reachable parts are
+          still exported).
+        </p>
+      ) : null}
+
       {tree.orphans.length > 0 ? (
         <p className="rounded-md border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3 py-2 text-xs text-[var(--warning-text)]">
           {tree.orphans.length} orphaned item{tree.orphans.length === 1 ? '' : 's'} with missing

@@ -113,6 +113,7 @@ export interface SlotTreeNode {
 export interface AttachmentTreeResult {
   readonly root: SlotTreeNode | null;
   readonly orphans: readonly RawSptItem[];
+  readonly truncatedCount: number;
 }
 
 export interface ResolvedItemName {
