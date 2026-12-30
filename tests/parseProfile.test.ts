@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { convertBuildsToAssort, createDefaultAssortOptions } from '../src/core/convertAssort';
+import { convertBuildsToPresets, createInitialConfigs } from '../src/core/convertPresets';
 import { parseWeaponBuilds } from '../src/core/parseProfile';
 
 const M4_TPL = '5447a9cd4bdc2dbd208b4567';
@@ -167,5 +169,361 @@ describe('parseWeaponBuilds', () => {
     if (!utf8Result.ok) {
       expect(utf8Result.error).toMatch(/larger than/i);
     }
+  });
+
+  it('extracts equipped PMC weapons (excluding Scabbard), nested stash/case/hideout weapons, and custom modded weapons while rejecting armor/rigs/loose parts', () => {
+    const AK74N_TPL = '5644bd2b4bdc2d3b4c8b4572';
+    const PISTOL_TPL = '5448bd6b4bdc2dfc2f8b4569';
+    const KNIFE_TPL = '54491bb74bdc2d09088b4567';
+    const CASE_TPL = '59fb023c86f7746d0d4b423c';
+    const ARMOR_TPL = '69aa00000000000000000001';
+    const HELMET_TPL = '69aa00000000000000000002';
+    const RIG_TPL = '69aa00000000000000000003';
+    const LOOSE_UPPER_TPL = '69aa00000000000000000004';
+    const LOOSE_BARREL_TPL = '69aa00000000000000000005';
+    const SIGNAL_PISTOL_TPL = '620109578d82e67e7911abf2';
+    const VANILLA_STOCK_TPL = '55d4ae6c4bdc2d8b2f8b456e';
+    const CUSTOM_GUN_TPL = '69ff11112222333344445555';
+    const MAG_TPL = '55d4887d4bdc2d962f8b4570';
+    const AMMO_TPL = '54527a984bdc2d4e668b4567';
+
+    const profile = {
+      userbuilds: { weaponBuilds: [] },
+      characters: {
+        pmc: {
+          Inventory: {
+            equipment: 'equip_root',
+            stash: 'stash_root',
+            hideoutAreaStashes: { '24': 'weapon_stand_root' },
+            items: [
+              { _id: 'equip_root', _tpl: '55d7217a4bdc2d86028b456d' },
+              { _id: 'stash_root', _tpl: '5811ce772459770e9e5f9532' },
+              { _id: 'weapon_stand_root', _tpl: '64381b582bb1c5dedd0fc925' },
+              // Equipped primary with chambered round + mag + cartridges
+              {
+                _id: 'eq_primary',
+                _tpl: M4_TPL,
+                parentId: 'equip_root',
+                slotId: 'FirstPrimaryWeapon',
+                upd: { Repairable: { Durability: 95 }, Tag: { Name: 'Main' } },
+              },
+              {
+                _id: 'eq_primary_mag',
+                _tpl: MAG_TPL,
+                parentId: 'eq_primary',
+                slotId: 'mod_magazine',
+              },
+              {
+                _id: 'eq_primary_cart',
+                _tpl: AMMO_TPL,
+                parentId: 'eq_primary_mag',
+                slotId: 'cartridges',
+              },
+              {
+                _id: 'eq_primary_chamber',
+                _tpl: AMMO_TPL,
+                parentId: 'eq_primary',
+                slotId: 'patron_in_weapon',
+              },
+              // Equipped holster pistol
+              {
+                _id: 'eq_holster',
+                _tpl: PISTOL_TPL,
+                parentId: 'equip_root',
+                slotId: 'Holster',
+              },
+              // Equipped melee knife -> MUST be excluded
+              {
+                _id: 'eq_knife',
+                _tpl: KNIFE_TPL,
+                parentId: 'equip_root',
+                slotId: 'Scabbard',
+              },
+              // Bare vanilla AK-74N directly in stash
+              {
+                _id: 'stash_ak_1',
+                _tpl: AK74N_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+                location: { x: 0, y: 0, r: 0 },
+              },
+              // Second AK-74N nested inside a weapon case in stash
+              {
+                _id: 'weapon_case',
+                _tpl: CASE_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+              {
+                _id: 'stash_ak_2',
+                _tpl: AK74N_TPL,
+                parentId: 'weapon_case',
+                slotId: 'main',
+              },
+              // Weapon on hideout weapon stand
+              {
+                _id: 'stand_m4',
+                _tpl: M4_TPL,
+                parentId: 'weapon_stand_root',
+                slotId: 'main',
+              },
+              // Custom modded weapon (unknown _tpl) detected via structural heuristic
+              {
+                _id: 'custom_gun_1',
+                _tpl: CUSTOM_GUN_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+              {
+                _id: 'custom_gun_grip',
+                _tpl: '69ff00000000000000000099',
+                parentId: 'custom_gun_1',
+                slotId: 'mod_pistol_grip',
+              },
+              {
+                _id: 'custom_gun_rec',
+                _tpl: '69ff00000000000000000098',
+                parentId: 'custom_gun_1',
+                slotId: 'mod_reciever',
+              },
+              {
+                _id: 'custom_gun_barrel',
+                _tpl: BARREL_TPL,
+                parentId: 'custom_gun_rec',
+                slotId: 'mod_barrel',
+              },
+              // False-positive traps in stash: armor, helmet, rig with mag, loose upper, loose barrel
+              { _id: 'armor_vest', _tpl: ARMOR_TPL, parentId: 'stash_root', slotId: 'hideout' },
+              {
+                _id: 'armor_plate',
+                _tpl: '69aa00000000000000000010',
+                parentId: 'armor_vest',
+                slotId: 'Front_plate',
+              },
+              { _id: 'helmet_1', _tpl: HELMET_TPL, parentId: 'stash_root', slotId: 'hideout' },
+              {
+                _id: 'helmet_nvg',
+                _tpl: '69aa00000000000000000011',
+                parentId: 'helmet_1',
+                slotId: 'mod_nvg',
+              },
+              {
+                _id: 'helmet_mount',
+                _tpl: '69aa00000000000000000012',
+                parentId: 'helmet_1',
+                slotId: 'mod_mount',
+              },
+              { _id: 'rig_1', _tpl: RIG_TPL, parentId: 'stash_root', slotId: 'hideout' },
+              { _id: 'rig_mag', _tpl: MAG_TPL, parentId: 'rig_1', slotId: '1' },
+              { _id: 'rig_ammo', _tpl: AMMO_TPL, parentId: 'rig_mag', slotId: 'cartridges' },
+              {
+                _id: 'loose_upper',
+                _tpl: LOOSE_UPPER_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+              {
+                _id: 'loose_upper_barrel',
+                _tpl: BARREL_TPL,
+                parentId: 'loose_upper',
+                slotId: 'mod_barrel',
+              },
+              {
+                _id: 'loose_barrel',
+                _tpl: LOOSE_BARREL_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+              {
+                _id: 'loose_barrel_gas',
+                _tpl: '5ae30e795acfc408fb139a0b',
+                parentId: 'loose_barrel',
+                slotId: 'mod_gas_block',
+              },
+              {
+                _id: 'loose_barrel_muzzle',
+                _tpl: '5649aa744bdc2ded0b8b457e',
+                parentId: 'loose_barrel',
+                slotId: 'mod_muzzle',
+              },
+              // Loaded vanilla specialSlot signal pistol and loose vanilla stock with pistol grip -> MUST be excluded
+              {
+                _id: 'special_flare_gun',
+                _tpl: SIGNAL_PISTOL_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+              {
+                _id: 'special_flare_round',
+                _tpl: AMMO_TPL,
+                parentId: 'special_flare_gun',
+                slotId: 'patron_in_weapon',
+              },
+              {
+                _id: 'loose_vanilla_chassis',
+                _tpl: VANILLA_STOCK_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+              {
+                _id: 'loose_vanilla_chassis_grip',
+                _tpl: '55d4b9964bdc2d1d4e8b456e',
+                parentId: 'loose_vanilla_chassis',
+                slotId: 'mod_pistol_grip',
+              },
+            ],
+          },
+        },
+      },
+    };
+
+    const result = parseWeaponBuilds(JSON.stringify(profile));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.sourceFormat).toBe('spt-profile');
+    expect(result.builds).toHaveLength(6);
+
+    const byRoot = new Map(result.builds.map((b) => [b.rootItemId, b]));
+    expect(byRoot.get('eq_primary')?.origin).toBe('equipped');
+    expect(byRoot.get('eq_primary')?.name).toBe('M4A1 (Primary)');
+    expect(byRoot.get('eq_primary')?.items).toHaveLength(4);
+
+    expect(byRoot.get('eq_holster')?.origin).toBe('equipped');
+    expect(byRoot.get('eq_holster')?.name).toMatch(/\(Holster\)$/);
+
+    expect(byRoot.get('stash_ak_1')?.origin).toBe('stash');
+    expect(byRoot.get('stash_ak_1')?.name).toBe('AK-74N (Stash #1)');
+    expect(byRoot.get('stash_ak_2')?.origin).toBe('stash');
+    expect(byRoot.get('stash_ak_2')?.name).toBe('AK-74N (Stash #2)');
+
+    expect(byRoot.get('stand_m4')?.origin).toBe('stash');
+    expect(byRoot.get('stand_m4')?.name).toBe('M4A1 (Hideout)');
+
+    expect(byRoot.get('custom_gun_1')?.origin).toBe('stash');
+    expect(byRoot.get('custom_gun_1')?.items).toHaveLength(4);
+
+    // Ensure none of the false-positive traps were extracted
+    expect(byRoot.has('eq_knife')).toBe(false);
+    expect(byRoot.has('armor_vest')).toBe(false);
+    expect(byRoot.has('helmet_1')).toBe(false);
+    expect(byRoot.has('rig_1')).toBe(false);
+    expect(byRoot.has('loose_upper')).toBe(false);
+    expect(byRoot.has('loose_barrel')).toBe(false);
+    expect(byRoot.has('special_flare_gun')).toBe(false);
+    expect(byRoot.has('loose_vanilla_chassis')).toBe(false);
+  });
+
+  it('notes detected equipmentBuilds and magazineBuilds in empty-state error when profile has no weapons', () => {
+    const emptyWithOtherBuilds = JSON.stringify({
+      userbuilds: {
+        weaponBuilds: [],
+        equipmentBuilds: [{ Id: 'eq1', Name: 'Factory Kit', Items: [] }],
+        magazineBuilds: [
+          { Id: 'mag1', Name: 'M855A1 Mix', Items: [] },
+          { Id: 'mag2', Name: 'BP Mix', Items: [] },
+        ],
+      },
+      characters: { pmc: { Inventory: { equipment: 'e', stash: 's', items: [] } } },
+    });
+
+    const result = parseWeaponBuilds(emptyWithOtherBuilds);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toMatch(/1 equipment build/i);
+      expect(result.error).toMatch(/2 magazine builds/i);
+    }
+  });
+
+  it('exports extracted stash and equipped weapons cleanly to both ItemPresets and Trader Assort with stash metadata and ammo stripped', () => {
+    const MAG_TPL = '55d4887d4bdc2d962f8b4570';
+    const AMMO_TPL = '54527a984bdc2d4e668b4567';
+
+    const profileJson = JSON.stringify({
+      userbuilds: {
+        weaponBuilds: [
+          {
+            Id: '6600000000000000000000aa',
+            Name: 'Saved M4',
+            Root: ROOT_ID,
+            Items: [{ _id: ROOT_ID, _tpl: M4_TPL }],
+          },
+        ],
+      },
+      characters: {
+        pmc: {
+          Inventory: {
+            equipment: 'equip_id',
+            stash: 'stash_id',
+            items: [
+              { _id: 'equip_id', _tpl: '55d7217a4bdc2d86028b456d' },
+              {
+                _id: 'sec_weapon',
+                _tpl: M4_TPL,
+                parentId: 'equip_id',
+                slotId: 'SecondPrimaryWeapon',
+                location: { x: 0, y: 0, r: 0 },
+                upd: {
+                  Repairable: { MaxDurability: 100, Durability: 88 },
+                  SpawnedInSession: true,
+                  Tag: { Name: 'Raid Gun' },
+                },
+              },
+              { _id: 'sec_mag', _tpl: MAG_TPL, parentId: 'sec_weapon', slotId: 'mod_magazine' },
+              { _id: 'sec_ammo', _tpl: AMMO_TPL, parentId: 'sec_mag', slotId: 'cartridges' },
+              {
+                _id: 'sec_chamber',
+                _tpl: AMMO_TPL,
+                parentId: 'sec_weapon',
+                slotId: 'patron_in_weapon',
+              },
+              { _id: 'sec_camora', _tpl: AMMO_TPL, parentId: 'sec_mag', slotId: 'camora_000' },
+            ],
+          },
+        },
+      },
+    });
+
+    const parsed = parseWeaponBuilds(profileJson);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.builds).toHaveLength(2);
+    expect(parsed.builds[0]?.origin).toBe('saved');
+    expect(parsed.builds[1]?.origin).toBe('equipped');
+    expect(parsed.builds[1]?.name).toBe('M4A1 (Secondary)');
+
+    // When both saved and inventory weapons exist, saved builds start selected and inventory weapons start unselected
+    const initial = createInitialConfigs(parsed.builds);
+    expect(initial[0]?.selected).toBe(true);
+    expect(initial[1]?.selected).toBe(false);
+
+    const allSelected = initial.map((cfg) => ({ ...cfg, selected: true }));
+
+    // ItemPresets export: strips root parentId, slotId, location, stash upd, and all 3 ammo slot families
+    const presetsOut = convertBuildsToPresets(parsed.builds, allSelected);
+    expect(presetsOut.errors).toHaveLength(0);
+    expect(presetsOut.warnings).toHaveLength(0);
+    const secPresetId = allSelected[1]?.presetId ?? '';
+    const secPreset = presetsOut.itemPresets[secPresetId];
+    expect(secPreset?._items).toHaveLength(2);
+    expect(secPreset?._items[0]?.parentId).toBeUndefined();
+    expect(secPreset?._items[0]?.slotId).toBeUndefined();
+    expect(secPreset?._items[0]?.upd).toBeUndefined();
+    expect(secPreset?._items[0] !== undefined && 'location' in secPreset._items[0]).toBe(false);
+
+    // Trader Assort export: emits hideout root + stock upd + stripped ammo
+    const assortOut = convertBuildsToAssort(
+      parsed.builds,
+      allSelected,
+      createDefaultAssortOptions(),
+    );
+    expect(assortOut.errors).toHaveLength(0);
+    expect(assortOut.warnings).toHaveLength(0);
+    expect(assortOut.exportedCount).toBe(2);
+    const roots = assortOut.assort.items.filter((i) => i.parentId === 'hideout');
+    expect(roots).toHaveLength(2);
+    // 1 item for Saved M4 + 2 items for Secondary M4 (root + mag, ammo stripped)
+    expect(assortOut.assort.items).toHaveLength(3);
   });
 });

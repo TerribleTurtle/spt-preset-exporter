@@ -6,12 +6,12 @@ Live URL: [https://spt-presets.terribleturtles.dev](https://spt-presets.terrible
 
 ## What it does
 
-- **Reads SPT profile & build JSON locally:** supports standard SPT 3.11 / 4.x / 5.0 profiles (`userbuilds.weaponBuilds`), legacy lowercase `weaponbuilds` (array or map), single weapon build exports (such as SPT Profile Editor exports), and existing `ItemPresets` dictionaries.
+- **Reads SPT profile & build JSON locally:** supports standard SPT 3.11 / 4.x / 5.0 profiles (`userbuilds.weaponBuilds` plus PMC stash, containers, hideout weapon stands, and equipped weapon slots), legacy lowercase `weaponbuilds` (array or map), single weapon build exports (such as SPT Profile Editor exports), and existing `ItemPresets` dictionaries.
 - **Mints collision-free 24-hex MongoIds:** generates fresh preset and item IDs with automatic `parentId` chain remapping, guarantees the root weapon is `_items[0]`, and lets you edit any preset `_id` or regenerate IDs on demand.
 - **Cleans stash/profile fields & loaded ammo:** strips `location`, `upd` metadata (`Repairable`, `SpawnedInSession`, grid coordinates), and loaded ammo (`patron_in_weapon*`, `cartridges`, `camora_*`) by default, with per-build toggles to keep ammo or preserve `FireMode` and `Foldable`.
 - **Guards against `PresetHelper` crashes:** omits `_encyclopedia` by default and shows a crash warning plus same-weapon duplicate detection whenever `_encyclopedia` is toggled on.
 - **Exports presets, locales, and trader assorts:** live preview, Copy, and Download `.json` for `db/CustomWeaponPresets/*.json` (`globalTable.ItemPresets`), `db/CustomLocales/en.json`, `db/CustomAssortSchemes/*.json` (wrapped by trader alias or custom 24-hex trader ID), and raw `assort.json` with bulk defaults plus per-weapon currency/price/loyalty/stock/buy-limit overrides.
-- **Offline part names:** bundles a static build-time `_tpl -> shortName` map (plain ID-to-name strings only; zero game icons, textures, models, or lore) and falls back cleanly to raw 24-hex IDs for custom modded parts.
+- **Offline part names & weapon templates:** bundles static build-time `_tpl -> shortName` and vanilla firearm `_tpl` ID files (plain IDs and short name strings only; zero game icons, textures, models, or lore), falls back cleanly to raw 24-hex IDs for custom modded parts, and detects custom modded weapons in stash via weapon-slot heuristics.
 
 ## Privacy
 
@@ -30,9 +30,9 @@ npm run dev
 npm run typecheck && npm run lint && npm test -- --run && npm run build
 ```
 
-### Refreshing offline item names
+### Refreshing offline item names & weapon templates
 
-Refresh `src/data/itemNames.json` from Tarkov.dev's public static JSON endpoint (`https://json.tarkov.dev/regular/items_en`, extracting `<24-hex-id> ShortName` entries only):
+Refresh `src/data/itemNames.json` and `src/data/weaponTemplates.json` from Tarkov.dev's public static JSON endpoints (`https://json.tarkov.dev/regular/items_en` for `<24-hex-id> ShortName` entries and `https://json.tarkov.dev/regular/items` for plain 24-hex firearm template IDs only):
 
 ```powershell
 npm run sync:names
@@ -54,7 +54,7 @@ GitHub Actions (`.github/workflows/ci.yml` and `.github/workflows/deploy.yml`) r
 
 ## Roadmap
 
-Planned work is tracked in [BACKLOG.md](BACKLOG.md) — next up is extracting weapons directly from PMC stash and equipped slots.
+Planned work is tracked in [BACKLOG.md](BACKLOG.md) — next up are `.zip` mod bundles, multi-file merge import, standalone `weaponBuilds` export, and quest reward snippets.
 
 ## How this is built
 

@@ -49,6 +49,8 @@ export type ProfileSourceFormat =
   | 'single-build'
   | 'item-presets';
 
+export type WeaponBuildOrigin = 'saved' | 'equipped' | 'stash';
+
 export interface ParsedWeaponBuild {
   readonly sourceKey: string;
   readonly originalId: string;
@@ -56,6 +58,8 @@ export interface ParsedWeaponBuild {
   readonly rootItemId: string;
   readonly baseWeaponTpl: string;
   readonly items: readonly RawSptItem[];
+  readonly origin?: WeaponBuildOrigin;
+  readonly locationLabel?: string;
 }
 
 export type ParseWeaponBuildsResult =

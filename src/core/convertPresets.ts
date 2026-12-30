@@ -143,9 +143,11 @@ export function createInitialConfigs(
   builds: readonly ParsedWeaponBuild[],
   idGenerator: MongoIdGenerator = createMongoIdGenerator(),
 ): readonly PresetExportConfig[] {
+  const hasSavedBuilds = builds.some((build) => (build.origin ?? 'saved') === 'saved');
+
   return builds.map((build) => ({
     sourceKey: build.sourceKey,
-    selected: true,
+    selected: !hasSavedBuilds || (build.origin ?? 'saved') === 'saved',
     presetId: idGenerator.next(),
     itemIdSeed: mintRandomSeedHex(),
     name: build.name,

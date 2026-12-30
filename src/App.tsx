@@ -310,13 +310,36 @@ export function App() {
       const cfg = configByKey.get(build.sourceKey);
       const weaponName = resolveItemName(build.baseWeaponTpl).displayName.toLowerCase();
       const buildName = (cfg?.name ?? build.name).toLowerCase();
+      const locationText = (build.locationLabel ?? '').toLowerCase();
+      const originText = build.origin ?? 'saved';
       return (
         buildName.includes(q) ||
         weaponName.includes(q) ||
-        build.baseWeaponTpl.toLowerCase().includes(q)
+        build.baseWeaponTpl.toLowerCase().includes(q) ||
+        locationText.includes(q) ||
+        originText.includes(q)
       );
     });
   }, [session, searchQuery, configByKey]);
+
+  const hasSavedBuilds = useMemo(
+    () => session !== null && session.builds.some((b) => (b.origin ?? 'saved') === 'saved'),
+    [session],
+  );
+  const hasInventoryBuilds = useMemo(
+    () =>
+      session !== null &&
+      session.builds.some((b) => b.origin === 'equipped' || b.origin === 'stash'),
+    [session],
+  );
+  const filteredSavedBuilds = useMemo(
+    () => filteredBuilds.filter((b) => (b.origin ?? 'saved') === 'saved'),
+    [filteredBuilds],
+  );
+  const filteredInventoryBuilds = useMemo(
+    () => filteredBuilds.filter((b) => b.origin === 'equipped' || b.origin === 'stash'),
+    [filteredBuilds],
+  );
 
   const activeBuild = useMemo(() => {
     if (session === null) return null;
@@ -327,6 +350,126 @@ export function App() {
 
   const activeConfig =
     activeBuild !== null ? (configByKey.get(activeBuild.sourceKey) ?? null) : null;
+
+  function setBuildsSelected(builds: readonly ParsedWeaponBuild[], selected: boolean) {
+    const targetKeys = new Set(builds.map((b) => b.sourceKey));
+    setConfigs((prev) =>
+      prev.map((cfg) => (targetKeys.has(cfg.sourceKey) ? { ...cfg, selected } : cfg)),
+    );
+  }
+
+  function renderBuildRow(build: ParsedWeaponBuild) {
+    const cfg = configByKey.get(build.sourceKey);
+    if (cfg === undefined) return null;
+    const isActive = activeBuild?.sourceKey === build.sourceKey;
+    const weapon = resolveItemName(build.baseWeaponTpl);
+    const normalizedId = cfg.presetId.trim().toLowerCase();
+    const hasIdIssue =
+      exportFormat === 'presets' &&
+      cfg.selected &&
+      (!isValidMongoId(normalizedId) || duplicatePresetIds.has(normalizedId));
+    const hasEncConflict =
+      exportFormat === 'presets' &&
+      cfg.selected &&
+      cfg.includeEncyclopedia &&
+      conflictWeaponTpls.has(build.baseWeaponTpl);
+    const hasAssortError =
+      exportFormat === 'assort' && cfg.selected && assortErrorKeys.has(build.sourceKey);
+    const hasCustomAssortOverride =
+      exportFormat === 'assort' && assortOverrides[build.sourceKey] !== undefined;
+
+    return (
+      <li
+        key={build.sourceKey}
+        className={`flex items-stretch gap-1 rounded-lg border px-2 py-1 transition-colors ${
+          isActive
+            ? 'border-[var(--accent-amber-border)] bg-[var(--bg-elevated)]'
+            : 'border-transparent hover:border-[var(--border-subtle)] hover:bg-[var(--bg-hover)]'
+        }`}
+      >
+        <label className="flex min-h-[44px] cursor-pointer items-center px-1.5">
+          <input
+            type="checkbox"
+            checked={cfg.selected}
+            aria-label={`Include ${cfg.name} in export`}
+            onChange={(e) => {
+              updateConfig(build.sourceKey, { selected: e.target.checked });
+            }}
+            className="tactical-checkbox"
+          />
+        </label>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveBuildKey(build.sourceKey);
+          }}
+          aria-current={isActive ? 'true' : undefined}
+          className="flex min-h-[44px] min-w-0 flex-1 items-center justify-between gap-2 rounded px-2 py-1.5 text-left"
+        >
+          <span className="min-w-0">
+            <span className="flex items-center gap-2">
+              <span
+                className={`truncate text-sm font-medium ${
+                  isActive
+                    ? 'text-[var(--accent-amber)]'
+                    : cfg.selected
+                      ? 'text-[var(--text-primary)]'
+                      : 'text-[var(--text-muted)]'
+                }`}
+              >
+                {cfg.name}
+              </span>
+              {hasIdIssue || hasEncConflict || hasAssortError ? (
+                <AlertTriangleIcon className="h-3.5 w-3.5 shrink-0 text-[var(--danger-text)]" />
+              ) : null}
+            </span>
+            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-secondary)]">
+              <span
+                translate={weapon.isCustom ? 'no' : undefined}
+                className={weapon.isCustom ? 'font-mono text-[var(--warning-text)]' : ''}
+              >
+                {weapon.displayName}
+              </span>
+              <span className="tabular-nums text-[var(--text-muted)]">
+                {build.items.length} {build.items.length === 1 ? 'part' : 'parts'}
+              </span>
+              {build.origin === 'equipped' ? (
+                <span className="rounded border border-[var(--accent-olive-border)] bg-[var(--accent-olive-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--accent-olive)]">
+                  Equipped
+                </span>
+              ) : build.origin === 'stash' ? (
+                <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                  {build.locationLabel ?? 'Stash'}
+                </span>
+              ) : null}
+              {!cfg.selected ? (
+                <span className="rounded bg-[var(--warning-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--warning-text)]">
+                  Skipped
+                </span>
+              ) : null}
+              {exportFormat === 'presets' && cfg.includeEncyclopedia ? (
+                <span className="text-[var(--danger-text)]">
+                  <code translate="no">_encyclopedia</code>
+                </span>
+              ) : null}
+              {hasCustomAssortOverride ? (
+                <span className="rounded bg-[var(--accent-amber-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--accent-amber)]">
+                  Custom offer
+                </span>
+              ) : null}
+            </span>
+          </span>
+
+          {isActive ? (
+            <span className="shrink-0 rounded-full border border-[var(--accent-amber-border)] bg-[var(--accent-amber-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent-amber)]">
+              Editing
+            </span>
+          ) : null}
+        </button>
+      </li>
+    );
+  }
 
   return (
     <div
@@ -363,7 +506,7 @@ export function App() {
                 SPT Preset Exporter
               </h1>
               <p className="truncate text-xs text-[var(--text-secondary)]">
-                Turn SPT weapon builds into presets or trader assorts
+                Turn SPT weapon builds and stash guns into presets or trader assorts
               </p>
             </div>
           </div>
@@ -462,7 +605,8 @@ export function App() {
                     Drop your SPT profile here
                   </h2>
                   <p className="mt-1.5 max-w-[65ch] text-sm leading-relaxed text-[var(--text-secondary)]">
-                    Pulls out your saved weapon builds so you can use them in mods. Works with SPT
+                    Pulls out your saved weapon builds and PMC stash/equipped guns so you can export{' '}
+                    <code translate="no">ItemPresets</code> or Trader Assort files. Works with SPT
                     3.11, 4.x, and 5.0 profiles, single build exports, or{' '}
                     <code translate="no">ItemPresets</code> files. Everything stays on your
                     computer.
@@ -605,123 +749,106 @@ export function App() {
                   ) : null}
                 </div>
 
-                <ul
-                  aria-label="Weapon builds"
-                  className="workbench-scroll m-0 max-h-[320px] list-none space-y-1.5 overflow-y-auto p-2.5"
-                >
-                  {filteredBuilds.length === 0 ? (
-                    <li className="px-4 py-6 text-center text-xs text-[var(--text-secondary)]">
-                      No builds match “{searchQuery}”.
-                    </li>
-                  ) : (
-                    filteredBuilds.map((build) => {
-                      const cfg = configByKey.get(build.sourceKey);
-                      if (cfg === undefined) return null;
-                      const isActive = activeBuild?.sourceKey === build.sourceKey;
-                      const weapon = resolveItemName(build.baseWeaponTpl);
-                      const normalizedId = cfg.presetId.trim().toLowerCase();
-                      const hasIdIssue =
-                        exportFormat === 'presets' &&
-                        cfg.selected &&
-                        (!isValidMongoId(normalizedId) || duplicatePresetIds.has(normalizedId));
-                      const hasEncConflict =
-                        exportFormat === 'presets' &&
-                        cfg.selected &&
-                        cfg.includeEncyclopedia &&
-                        conflictWeaponTpls.has(build.baseWeaponTpl);
-                      const hasAssortError =
-                        exportFormat === 'assort' && cfg.selected && assortErrorKeys.has(build.sourceKey);
-                      const hasCustomAssortOverride =
-                        exportFormat === 'assort' && assortOverrides[build.sourceKey] !== undefined;
+                {hasInventoryBuilds ? (
+                  <div className="workbench-scroll max-h-[360px] space-y-3 overflow-y-auto p-2.5">
+                    {filteredBuilds.length === 0 ? (
+                      <p className="px-4 py-6 text-center text-xs text-[var(--text-secondary)]">
+                        No builds match “{searchQuery}”.
+                      </p>
+                    ) : (
+                      <>
+                        {filteredSavedBuilds.length > 0 ? (
+                          <div>
+                            <div className="mb-1.5 flex items-center justify-between gap-2 px-2">
+                              <h3 className="text-[11px] font-semibold tracking-wide text-[var(--text-muted)] uppercase">
+                                Saved Builds{' '}
+                                <span className="tabular-nums">({filteredSavedBuilds.length})</span>
+                              </h3>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const anyUnselected = filteredSavedBuilds.some(
+                                    (b) => !(configByKey.get(b.sourceKey)?.selected ?? false),
+                                  );
+                                  setBuildsSelected(filteredSavedBuilds, anyUnselected);
+                                }}
+                                className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                              >
+                                {filteredSavedBuilds.some(
+                                  (b) => !(configByKey.get(b.sourceKey)?.selected ?? false),
+                                )
+                                  ? 'Select group'
+                                  : 'Skip group'}
+                              </button>
+                            </div>
+                            <ul
+                              aria-label="Saved weapon builds"
+                              className="m-0 list-none space-y-1.5 p-0"
+                            >
+                              {filteredSavedBuilds.map((build) => renderBuildRow(build))}
+                            </ul>
+                          </div>
+                        ) : null}
 
-                      return (
-                        <li
-                          key={build.sourceKey}
-                          className={`flex items-stretch gap-1 rounded-lg border px-2 py-1 transition-colors ${
-                            isActive
-                              ? 'border-[var(--accent-amber-border)] bg-[var(--bg-elevated)]'
-                              : 'border-transparent hover:border-[var(--border-subtle)] hover:bg-[var(--bg-hover)]'
-                          }`}
-                        >
-                          <label className="flex min-h-[44px] cursor-pointer items-center px-1.5">
-                            <input
-                              type="checkbox"
-                              checked={cfg.selected}
-                              aria-label={`Include ${cfg.name} in export`}
-                              onChange={(e) => {
-                                updateConfig(build.sourceKey, { selected: e.target.checked });
-                              }}
-                              className="tactical-checkbox"
-                            />
-                          </label>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveBuildKey(build.sourceKey);
-                            }}
-                            aria-current={isActive ? 'true' : undefined}
-                            className="flex min-h-[44px] min-w-0 flex-1 items-center justify-between gap-2 rounded px-2 py-1.5 text-left"
+                        {filteredInventoryBuilds.length > 0 ? (
+                          <div
+                            className={
+                              filteredSavedBuilds.length > 0
+                                ? 'border-t border-[var(--border-subtle)] pt-3'
+                                : ''
+                            }
                           >
-                            <span className="min-w-0">
-                              <span className="flex items-center gap-2">
-                                <span
-                                  className={`truncate text-sm font-medium ${
-                                    isActive
-                                      ? 'text-[var(--accent-amber)]'
-                                      : cfg.selected
-                                        ? 'text-[var(--text-primary)]'
-                                        : 'text-[var(--text-muted)]'
-                                  }`}
+                            <div className="mb-1.5 flex items-center justify-between gap-2 px-2">
+                              <h3 className="text-[11px] font-semibold tracking-wide text-[var(--text-muted)] uppercase">
+                                Stash &amp; Equipped{' '}
+                                <span className="tabular-nums">
+                                  ({filteredInventoryBuilds.length})
+                                </span>
+                              </h3>
+                              {hasSavedBuilds ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const anyUnselected = filteredInventoryBuilds.some(
+                                      (b) => !(configByKey.get(b.sourceKey)?.selected ?? false),
+                                    );
+                                    setBuildsSelected(filteredInventoryBuilds, anyUnselected);
+                                  }}
+                                  className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                                 >
-                                  {cfg.name}
-                                </span>
-                                {hasIdIssue || hasEncConflict || hasAssortError ? (
-                                  <AlertTriangleIcon className="h-3.5 w-3.5 shrink-0 text-[var(--danger-text)]" />
-                                ) : null}
-                              </span>
-                              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-secondary)]">
-                                <span
-                                  translate={weapon.isCustom ? 'no' : undefined}
-                                  className={
-                                    weapon.isCustom ? 'font-mono text-[var(--warning-text)]' : ''
-                                  }
-                                >
-                                  {weapon.displayName}
-                                </span>
-                                <span className="tabular-nums text-[var(--text-muted)]">
-                                  {build.items.length}{' '}
-                                  {build.items.length === 1 ? 'part' : 'parts'}
-                                </span>
-                                {!cfg.selected ? (
-                                  <span className="rounded bg-[var(--warning-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--warning-text)]">
-                                    Skipped
-                                  </span>
-                                ) : null}
-                                {exportFormat === 'presets' && cfg.includeEncyclopedia ? (
-                                  <span className="text-[var(--danger-text)]">
-                                    <code translate="no">_encyclopedia</code>
-                                  </span>
-                                ) : null}
-                                {hasCustomAssortOverride ? (
-                                  <span className="rounded bg-[var(--accent-amber-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--accent-amber)]">
-                                    Custom offer
-                                  </span>
-                                ) : null}
-                              </span>
-                            </span>
-
-                            {isActive ? (
-                              <span className="shrink-0 rounded-full border border-[var(--accent-amber-border)] bg-[var(--accent-amber-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent-amber)]">
-                                Editing
-                              </span>
-                            ) : null}
-                          </button>
-                        </li>
-                      );
-                    })
-                  )}
-                </ul>
+                                  {filteredInventoryBuilds.some(
+                                    (b) => !(configByKey.get(b.sourceKey)?.selected ?? false),
+                                  )
+                                    ? 'Select group'
+                                    : 'Skip group'}
+                                </button>
+                              ) : null}
+                            </div>
+                            <ul
+                              aria-label="Stash and equipped weapons"
+                              className="m-0 list-none space-y-1.5 p-0"
+                            >
+                              {filteredInventoryBuilds.map((build) => renderBuildRow(build))}
+                            </ul>
+                          </div>
+                        ) : null}
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <ul
+                    aria-label="Weapon builds"
+                    className="workbench-scroll m-0 max-h-[320px] list-none space-y-1.5 overflow-y-auto p-2.5"
+                  >
+                    {filteredBuilds.length === 0 ? (
+                      <li className="px-4 py-6 text-center text-xs text-[var(--text-secondary)]">
+                        No builds match “{searchQuery}”.
+                      </li>
+                    ) : (
+                      filteredBuilds.map((build) => renderBuildRow(build))
+                    )}
+                  </ul>
+                )}
               </section>
 
               {activeBuild !== null && activeConfig !== null ? (

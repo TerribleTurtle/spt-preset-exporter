@@ -17,30 +17,10 @@ Planned features and improvements for **SPT Preset Exporter**.
 
 ---
 
-## Promoted (Up Next)
+## Shipped Recently
 
-### 1. Extract Weapons from Stash & Equipped PMC Gear
-
-*(Trader Assort Export and default-on ammo stripping shipped; remaining promoted item is PMC stash & equipped weapon extraction below.)*
-
-Scan `characters.pmc.Inventory.items` when a full SPT profile JSON is loaded so users can export guns they built in-stash or equipped on their PMC without saving a Workbench preset first, and strip loaded ammunition cleanly by default.
-
-**Verified schema & offline detection constraints:**
-- **Profile paths:** `characters.pmc.Inventory` provides `items[]`, `equipment`, `stash`, and `hideoutAreaStashes` (weapon stand / gear rack items also live in `items[]`) ([`IBotBase.ts#L167-L177`](https://github.com/sp-tarkov/server/blob/master/project/src/models/eft/common/tables/IBotBase.ts#L167-L177), [`BotBase.cs#L419-L439`](https://github.com/SP-Tushonka/server-csharp/blob/5.0x-dev/Libraries/SPTushonka.Server.Core/Models/Eft/Common/Tables/BotBase.cs#L419-L439)).
-- **Offline weapon identification gap:** `src/data/itemNames.json` currently stores `{ [tplId]: shortName }` only (`scripts/sync-item-names.mjs:5-56`) with no `_parent` / `BaseClasses.WEAPON` category metadata, so bare unmodded weapons in stash cannot be detected from `itemNames.json` alone. Detection must combine:
-  1. Direct children of `Inventory.equipment` in weapon slots `FirstPrimaryWeapon`, `SecondPrimaryWeapon`, `Holster` ([`EquipmentSlots.cs#L15-L17`](https://github.com/SP-Tushonka/server-csharp/blob/5.0x-dev/Libraries/SPTushonka.Server.Core/Models/Enums/EquipmentSlots.cs#L15-L17); exclude `Scabbard` melee).
-  2. A compact build-time list of vanilla weapon `_tpl` IDs (plain 24-hex IDs only, synced alongside `itemNames.json`, zero BSG assets) to catch bare/unmodded weapons in stash, cases, rigs, backpacks, and hideout weapon stands.
-  3. Structural heuristic fallback for custom modded weapons in stash (non-child root items with weapon-only child slots such as `mod_pistol_grip`, `mod_reciever`, `mod_charge`, `mod_gas_block`, or `patron_in_weapon*`, explicitly excluding armor/helmet plate slots and loose receivers/barrels nested inside another weapon).
-- **Ammo & cartridge stripping (merged here + shared in `src/core/convertPresets.ts`):** `collectReachableItems` (`src/core/convertPresets.ts:54-99`) currently retains all descendants of the root weapon. Stash/equipped guns carry live rounds in three verified slot patterns ([`BotWeaponGenerator.ts#L209`](https://github.com/sp-tarkov/server/blob/master/project/src/generators/BotWeaponGenerator.ts#L209), [`#L695-L769`](https://github.com/sp-tarkov/server/blob/master/project/src/generators/BotWeaponGenerator.ts#L695-L769), [`ItemHelper.cs#L1554`](https://github.com/SP-Tushonka/server-csharp/blob/5.0x-dev/Libraries/SPTushonka.Server.Core/Helpers/Items/ItemHelper.cs#L1554)):
-  - Chambered rounds: `slotId === "patron_in_weapon"` and multi-barrel `slotId.startsWith("patron_in_weapon_")`
-  - Magazine stacks: `slotId === "cartridges"`
-  - Revolver cylinders: `slotId.startsWith("camora_")`
-
-**Acceptance criteria:**
-- Loaded full profiles group builds clearly into **Saved Builds** and **Stash & Equipped** (including guns inside containers/weapon cases and hideout weapon stands), with disambiguated default labels (e.g., `M4A1 (Primary)`, `AK-74N (Stash #2)`).
-- Profiles with zero `userbuilds.weaponBuilds` still load successfully when stash/equipped weapons exist; if neither exists, the empty-state message notes whether `equipmentBuilds` or `magazineBuilds` were detected so the user knows the file parsed (`src/core/parseProfile.ts:276-280`).
-- Root `parentId`, `slotId`, `location`, and stash `upd` metadata (`Repairable`, `SpawnedInSession`, `Tag`, etc.) are stripped on export; ammo stripping (`patron_in_weapon*`, `cartridges`, `camora_*`) is **on by default** with a clean opt-out toggle.
-- Unit tests cover equipped slots, nested container/case weapons, custom modded weapon heuristics (including non-weapon armor/rig false-positive tests), and all three ammo slot families.
+- **Trader Assort Export (`CustomAssortSchemes` & Raw `assort.json`):** Output format switcher with WTT trader alias/24-hex ID validation, bulk defaults + per-build currency/price/loyalty/stock/buy-limit overrides, and default-on ammo stripping (`patron_in_weapon*`, `cartridges`, `camora_*`).
+- **Stash & Equipped PMC Weapon Extraction:** Scans `characters.pmc.Inventory.items` for equipped weapon slots (`FirstPrimaryWeapon`, `SecondPrimaryWeapon`, `Holster`, excluding `Scabbard`), bundled vanilla firearm `_tpl` IDs (`src/data/weaponTemplates.json`), and custom modded weapon heuristics, grouped into **Saved Builds** and **Stash & Equipped**.
 
 ---
 
