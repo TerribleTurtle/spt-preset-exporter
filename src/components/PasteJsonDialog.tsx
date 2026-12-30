@@ -14,6 +14,7 @@ export function PasteJsonDialog({ open, onClose, onImport }: PasteJsonDialogProp
   const [error, setError] = useState<string | null>(null);
   const titleId = useId();
   const fieldId = useId();
+  const errorId = useId();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -73,6 +74,7 @@ export function PasteJsonDialog({ open, onClose, onImport }: PasteJsonDialogProp
     const parseError = onImport(text);
     if (parseError !== null) {
       setError(parseError);
+      textareaRef.current?.focus();
       return;
     }
     setText('');
@@ -90,7 +92,7 @@ export function PasteJsonDialog({ open, onClose, onImport }: PasteJsonDialogProp
       }}
       className="paste-dialog"
     >
-      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-panel-header)] px-5 py-3.5">
         <h2 id={titleId} className="text-base font-semibold text-[var(--text-primary)]">
           Paste Profile or Weapon Build JSON
         </h2>
@@ -100,7 +102,7 @@ export function PasteJsonDialog({ open, onClose, onImport }: PasteJsonDialogProp
             dialogRef.current?.close();
           }}
           aria-label="Close Paste JSON dialog"
-          className="btn-press inline-flex h-9 w-9 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          className="btn-press inline-flex h-10 w-10 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
         >
           <XIcon className="h-4 w-4" />
         </button>
@@ -111,10 +113,10 @@ export function PasteJsonDialog({ open, onClose, onImport }: PasteJsonDialogProp
           event.preventDefault();
           submitImport();
         }}
-        className="space-y-3 p-5"
+        className="space-y-3.5 p-5"
       >
         <div>
-          <label htmlFor={fieldId} className="block text-xs text-[var(--text-secondary)]">
+          <label htmlFor={fieldId} className="block text-xs leading-relaxed text-[var(--text-secondary)]">
             Paste a full SPT profile, a <code translate="no">userbuilds</code> block, a single
             weapon build export, or an existing <code translate="no">ItemPresets</code> object.
             Parsed strictly in your browser.
@@ -126,18 +128,27 @@ export function PasteJsonDialog({ open, onClose, onImport }: PasteJsonDialogProp
             rows={11}
             spellCheck={false}
             autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            aria-invalid={error !== null}
+            aria-describedby={error !== null ? errorId : undefined}
             value={text}
             onChange={(e) => {
               setText(e.target.value);
               if (error !== null) setError(null);
             }}
-            placeholder='{ "Id": "66f0...", "Name": "My M4A1", "Root": "...", "Items": [...] }…'
-            className="workbench-scroll mt-2 block w-full resize-y rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 font-mono text-xs leading-5 text-[var(--text-primary)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)]"
+            placeholder='{ "Id": "66f0…", "Name": "My M4A1", "Root": "…", "Items": […] }…'
+            className={`workbench-scroll mt-2 block w-full resize-y rounded-md border bg-[var(--bg-canvas)] p-3 font-mono text-xs leading-5 text-[var(--text-primary)] placeholder:text-[var(--text-muted)] ${
+              error !== null
+                ? 'border-[var(--danger-border)]'
+                : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+            }`}
           />
         </div>
 
         {error !== null ? (
           <p
+            id={errorId}
             role="alert"
             className="rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-xs text-[var(--danger-text)]"
           >

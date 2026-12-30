@@ -4,40 +4,43 @@
   color-scheme: dark;
 
   --bg-canvas: #121412;
-  --bg-panel: #191c18;
-  --bg-elevated: #21251f;
-  --bg-hover: #272c25;
+  --bg-panel: #181b17;
+  --bg-panel-header: #1e221c;
+  --bg-elevated: #222720;
+  --bg-hover: #292f27;
 
-  --border-subtle: #2f352d;
-  --border-strong: #495246;
+  --border-subtle: #2e342c;
+  --border-strong: #4a5347;
 
-  --text-primary: #eceee9;
-  --text-secondary: #adb5a9;
-  --text-muted: #848d80;
+  --text-primary: #eef0eb;
+  --text-secondary: #b4bcb0;
+  --text-muted: #939c8f;
 
   --accent-amber: #d89b3c;
-  --accent-amber-hover: #e4ac52;
+  --accent-amber-hover: #e5ad55;
   --accent-amber-ink: #14120b;
+  --accent-amber-bg: #272013;
+  --accent-amber-border: #6b5023;
 
-  --accent-olive: #8eb06e;
-  --accent-olive-bg: #1e271a;
-  --accent-olive-border: #3a4c32;
+  --accent-olive: #95ba74;
+  --accent-olive-bg: #1c2618;
+  --accent-olive-border: #3d5234;
 
-  --danger-text: #f08a84;
-  --danger-bg: #2a1919;
-  --danger-border: #63302e;
+  --danger-text: #f3958f;
+  --danger-bg: #2b1919;
+  --danger-border: #6e3532;
 
-  --warning-text: #e8b85a;
-  --warning-bg: #292214;
-  --warning-border: #5c4822;
+  --warning-text: #edc16a;
+  --warning-bg: #292112;
+  --warning-border: #664f24;
 
   --font-sans: "IBM Plex Sans Variable", "IBM Plex Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
-  --scrollbar-thumb: #4b5448;
-  --scrollbar-track: #161915;
+  --scrollbar-thumb: #4f594c;
+  --scrollbar-track: #151814;
 
   accent-color: var(--accent-amber);
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
@@ -95,23 +98,20 @@ pre,
 }
 
 .workbench-scroll {
-  scrollbar-width: thin;
+  scrollbar-width: auto;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
 @supports not (scrollbar-color: auto) {
-  .workbench-scroll {
-    scrollbar-width: auto;
-  }
-
   .workbench-scroll::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    width: 12px;
+    height: 12px;
   }
 
   .workbench-scroll::-webkit-scrollbar-thumb {
     background-color: var(--scrollbar-thumb);
-    border-radius: 5px;
+    border-radius: 6px;
+    border: 2px solid var(--scrollbar-track);
   }
 
   .workbench-scroll::-webkit-scrollbar-track {
@@ -129,7 +129,7 @@ pre,
 }
 
 .btn-press:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -145,7 +145,7 @@ pre,
   }
 }
 
-/* Native <dialog> modal styling & scroll containment per Modern Web Guidance */
+/* Native <dialog> modal styling, scroll containment, and top-layer transitions */
 dialog.paste-dialog {
   margin: auto;
   padding: 0;
@@ -155,6 +155,39 @@ dialog.paste-dialog {
   border-radius: 0.75rem;
   background-color: var(--bg-panel);
   color: var(--text-primary);
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.paste-dialog {
+    transform: scale(0.96);
+  }
+}
+
+dialog.paste-dialog[open] {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.paste-dialog[open] {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.paste-dialog[open] {
+    transform: scale(1);
+  }
+
+  @starting-style {
+    dialog.paste-dialog[open] {
+      transform: scale(0.96);
+    }
+  }
 }
 
 dialog.paste-dialog:modal {
@@ -162,16 +195,39 @@ dialog.paste-dialog:modal {
 }
 
 dialog.paste-dialog::backdrop {
-  background-color: rgb(8 10 8 / 0.78);
+  background-color: rgb(8 10 8 / 0);
   overflow: hidden;
   overscroll-behavior: contain;
+  transition-property: background-color, display, overlay;
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
+}
+
+dialog.paste-dialog[open]::backdrop {
+  background-color: rgb(8 10 8 / 0.78);
+}
+
+@starting-style {
+  dialog.paste-dialog[open]::backdrop {
+    background-color: rgb(8 10 8 / 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.paste-dialog,
+  dialog.paste-dialog::backdrop {
+    transition-duration: 100ms;
+  }
 }
 
 /* Accessible tab underline using border on pseudo-element so Forced Colors keeps it visible */
 .tab-button {
   position: relative;
   touch-action: manipulation;
-  transition: color 150ms ease, background-color 150ms ease;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
 }
 
 .tab-button[aria-selected="true"]::after {
@@ -205,13 +261,32 @@ summary:focus-visible,
   outline-offset: 2px;
 }
 
-/* Details chevron rotation */
+/* Details disclosure chevron & progressive intrinsic-size slide */
 details[open] > summary .disclosure-chevron {
   transform: rotate(90deg);
 }
 
 .disclosure-chevron {
-  transition: transform 150ms var(--ease-out);
+  transition: transform 180ms var(--ease-out);
+}
+
+details.workbench-disclosure::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+details.workbench-disclosure:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  details.workbench-disclosure::details-content {
+    transition-property: block-size, content-visibility;
+    transition-duration: 200ms;
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

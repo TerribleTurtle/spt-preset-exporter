@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { resolveItemName } from '../core/itemNames';
 import type { ConversionResult } from '../core/types';
-import { AlertTriangleIcon, CheckIcon, ClipboardIcon, DownloadIcon } from './Icons';
+import {
+  AlertTriangleIcon,
+  CheckIcon,
+  ClipboardIcon,
+  DownloadIcon,
+  FileCodeIcon,
+  FolderIcon,
+} from './Icons';
 
 export type ExportTabId = 'presets' | 'locales';
 
@@ -69,6 +76,10 @@ export function ExportPreview({
     activeTab === 'presets' ? 'custom-weapon-presets.json' : 'en.json';
   const hasOutput =
     activeTab === 'presets' ? conversion.exportedCount > 0 : localeCount > 0;
+  const lineCount = useMemo(
+    () => (hasOutput ? activeJson.split('\n').length - 1 : 0),
+    [activeJson, hasOutput],
+  );
 
   async function handleCopy() {
     try {
@@ -134,59 +145,31 @@ export function ExportPreview({
 
   return (
     <section
-      aria-label="JSON export preview"
-      className="flex min-w-0 flex-col rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)]"
+      aria-labelledby="output-heading"
+      className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)]"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 pt-2 sm:px-4">
-        <div role="tablist" aria-label="Export format" className="flex items-center gap-1">
-          <button
-            ref={presetsTabRef}
-            id="tab-presets"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'presets'}
-            tabIndex={activeTab === 'presets' ? 0 : -1}
-            onKeyDown={handleTabKeyDown}
-            onClick={() => {
-              onTabChange('presets');
-            }}
-            className={`tab-button min-h-[42px] px-3 py-2 text-xs font-medium sm:text-sm ${
-              activeTab === 'presets'
-                ? 'text-[var(--text-primary)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            ItemPresets / WTT JSON
-            <span className="ml-1.5 tabular-nums text-xs text-[var(--text-muted)]">
-              ({conversion.exportedCount})
-            </span>
-          </button>
-
-          <button
-            ref={localesTabRef}
-            id="tab-locales"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'locales'}
-            tabIndex={activeTab === 'locales' ? 0 : -1}
-            onKeyDown={handleTabKeyDown}
-            onClick={() => {
-              onTabChange('locales');
-            }}
-            className={`tab-button min-h-[42px] px-3 py-2 text-xs font-medium sm:text-sm ${
-              activeTab === 'locales'
-                ? 'text-[var(--text-primary)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            Locale JSON
-            <span className="ml-1.5 tabular-nums text-xs text-[var(--text-muted)]">
-              ({localeCount})
-            </span>
-          </button>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel-header)] px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <FileCodeIcon className="h-4 w-4 text-[var(--accent-amber)]" />
+          <div className="min-w-0">
+            <h2
+              id="output-heading"
+              className="text-sm font-semibold tracking-[-0.01em] text-[var(--text-primary)]"
+            >
+              Mod Files Output
+            </h2>
+            <p className="mt-0.5 text-xs tabular-nums text-[var(--text-secondary)]">
+              {conversion.exportedCount}{' '}
+              {conversion.exportedCount === 1 ? 'preset' : 'presets'} · {totalItemCount}{' '}
+              {totalItemCount === 1 ? 'item' : 'items'}
+              {localeCount > 0
+                ? ` · ${localeCount} locale ${localeCount === 1 ? 'key' : 'keys'}`
+                : ''}
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 pb-2">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             disabled={!hasOutput}
@@ -223,6 +206,113 @@ export function ExportPreview({
             Download <span translate="no">.json</span>
           </button>
         </div>
+      </div>
+
+      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 pt-1 sm:px-4">
+        <div
+          role="tablist"
+          aria-label="Mod file output tabs"
+          className="workbench-scroll flex items-center gap-0.5 overflow-x-auto sm:gap-1"
+        >
+          <button
+            ref={presetsTabRef}
+            id="tab-presets"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'presets'}
+            tabIndex={activeTab === 'presets' ? 0 : -1}
+            onKeyDown={handleTabKeyDown}
+            onClick={() => {
+              onTabChange('presets');
+            }}
+            className={`tab-button inline-flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap px-2 py-2 text-xs font-medium sm:gap-1.5 sm:px-3 sm:text-sm ${
+              activeTab === 'presets'
+                ? 'text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <span>ItemPresets / WTT JSON</span>
+            <span className="tabular-nums text-xs text-[var(--text-muted)]">
+              ({conversion.exportedCount})
+            </span>
+          </button>
+
+          <button
+            ref={localesTabRef}
+            id="tab-locales"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'locales'}
+            tabIndex={activeTab === 'locales' ? 0 : -1}
+            onKeyDown={handleTabKeyDown}
+            onClick={() => {
+              onTabChange('locales');
+            }}
+            className={`tab-button inline-flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap px-2 py-2 text-xs font-medium sm:gap-1.5 sm:px-3 sm:text-sm ${
+              activeTab === 'locales'
+                ? 'text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <span>Locale JSON</span>
+            <span className="tabular-nums text-xs text-[var(--text-muted)]">({localeCount})</span>
+            {localeCount > 0 ? (
+              <span
+                className="rounded-full border border-[var(--accent-amber-border)] bg-[var(--accent-amber-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-amber)] sm:px-2 sm:text-[11px]"
+                title="Required when _changeWeaponName is active so SPT displays custom build names"
+              >
+                Required
+              </span>
+            ) : null}
+          </button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2.5 text-xs">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <FolderIcon className="h-3.5 w-3.5 shrink-0 text-[var(--accent-amber)]" />
+          {activeTab === 'presets' ? (
+            <>
+              <span className="font-medium text-[var(--text-secondary)]">Drop into</span>
+              <code
+                translate="no"
+                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[11px] text-[var(--text-primary)]"
+              >
+                db/CustomWeaponPresets/
+              </code>
+              <span className="text-[var(--text-muted)]">
+                or{' '}
+                <code translate="no" className="text-[var(--text-secondary)]">
+                  globalTable.ItemPresets
+                </code>
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="font-medium text-[var(--text-secondary)]">Merge into</span>
+              <code
+                translate="no"
+                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[11px] text-[var(--text-primary)]"
+              >
+                db/CustomLocales/en.json
+              </code>
+              <span className="text-[var(--text-muted)]">
+                or{' '}
+                <code translate="no" className="text-[var(--text-secondary)]">
+                  locales/global/en.json
+                </code>
+              </span>
+            </>
+          )}
+        </div>
+
+        <span
+          translate="no"
+          className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--text-muted)]"
+        >
+          {activeFilename}
+          {hasOutput ? ` · ${lineCount} lines` : ''}
+        </span>
       </div>
 
       {(conversion.errors.length > 0 ||
@@ -279,15 +369,18 @@ export function ExportPreview({
         className="workbench-scroll max-h-[60vh] min-h-[280px] flex-1 overflow-auto bg-[var(--bg-canvas)] p-4 lg:max-h-none"
       >
         {activeTab === 'presets' && conversion.exportedCount === 0 ? (
-          <p className="text-sm text-[var(--text-secondary)]">
-            Select at least one valid weapon build on the left to generate{' '}
-            <code translate="no">ItemPresets</code> JSON.
+          <p className="max-w-[60ch] text-sm leading-relaxed text-[var(--text-secondary)]">
+            No builds are included yet. Check at least one valid weapon build in{' '}
+            <strong className="font-medium text-[var(--text-primary)]">Build Picker</strong> (or
+            click <strong className="font-medium text-[var(--text-primary)]">Include in Export</strong>{' '}
+            in the inspector) to generate <code translate="no">ItemPresets</code> JSON.
           </p>
         ) : activeTab === 'locales' && localeCount === 0 ? (
-          <p className="text-sm text-[var(--text-secondary)]">
-            No selected builds have <code translate="no">_changeWeaponName</code> enabled. Enable{' '}
-            <code translate="no">_changeWeaponName</code> in the Preset Inspector to emit locale
-            entries.
+          <p className="max-w-[60ch] text-sm leading-relaxed text-[var(--text-secondary)]">
+            No included builds have <code translate="no">_changeWeaponName</code> enabled. Turn on{' '}
+            <strong className="font-medium text-[var(--text-primary)]">Override weapon name</strong>{' '}
+            under <strong className="font-medium text-[var(--text-primary)]">Identity</strong> to
+            emit <code translate="no">en.json</code> locale entries.
           </p>
         ) : (
           <pre
@@ -297,27 +390,6 @@ export function ExportPreview({
             <code>{activeJson}</code>
           </pre>
         )}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2.5 text-xs text-[var(--text-muted)]">
-        <span className="tabular-nums">
-          {activeTab === 'presets'
-            ? `${conversion.exportedCount} ${conversion.exportedCount === 1 ? 'preset' : 'presets'} · ${totalItemCount} ${totalItemCount === 1 ? 'item' : 'items'}`
-            : `${localeCount} locale ${localeCount === 1 ? 'entry' : 'entries'}`}
-        </span>
-        <span>
-          {activeTab === 'presets' ? (
-            <>
-              Drop into <code translate="no" className="text-[var(--text-secondary)]">db/CustomWeaponPresets/</code> or{' '}
-              <code translate="no" className="text-[var(--text-secondary)]">globalTable.ItemPresets</code>
-            </>
-          ) : (
-            <>
-              Merge into <code translate="no" className="text-[var(--text-secondary)]">db/CustomLocales/en.json</code> or{' '}
-              <code translate="no" className="text-[var(--text-secondary)]">locales/global/en.json</code>
-            </>
-          )}
-        </span>
       </div>
     </section>
   );
