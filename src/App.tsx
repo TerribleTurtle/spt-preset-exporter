@@ -30,6 +30,8 @@ interface LoadedSession {
   readonly parseWarnings: readonly string[];
 }
 
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+
 const FORMAT_LABELS: Readonly<Record<ProfileSourceFormat, string>> = {
   'spt-profile': 'SPT Profile',
   'legacy-profile': 'Legacy Profile',
@@ -84,6 +86,13 @@ export function App() {
   }
 
   async function handleFileLoad(file: File) {
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setLoadError(
+        `“${file.name}” is larger than 50 MB. SPT profile JSON files are normally under 10 MB—check that you picked the right file.`,
+      );
+      return;
+    }
+
     try {
       const text = await file.text();
       loadJsonText(text, file.name);
