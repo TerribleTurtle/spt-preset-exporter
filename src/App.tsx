@@ -11,6 +11,11 @@ import {
   XIcon,
 } from './components/Icons';
 import { PasteJsonDialog } from './components/PasteJsonDialog';
+import {
+  convertBuildsToAssort,
+  createDefaultAssortOptions,
+  type WttTraderAlias,
+} from './core/convertAssort';
 import { convertBuildsToPresets, createInitialConfigs } from './core/convertPresets';
 import { getBundledItemCount, resolveItemName } from './core/itemNames';
 import {
@@ -20,7 +25,16 @@ import {
 } from './core/mongoId';
 import { MAX_PROFILE_BYTES, parseWeaponBuilds } from './core/parseProfile';
 import { SAMPLE_PROFILE_JSON } from './core/sampleProfile';
-import type { ParsedWeaponBuild, PresetExportConfig, ProfileSourceFormat } from './core/types';
+import type {
+  AssortExportOptions,
+  AssortItemOverride,
+  AssortItemSettings,
+  AssortOutputMode,
+  ExportFormat,
+  ParsedWeaponBuild,
+  PresetExportConfig,
+  ProfileSourceFormat,
+} from './core/types';
 
 interface LoadedSession {
   readonly sourceLabel: string;
@@ -42,7 +56,18 @@ export function App() {
   const [session, setSession] = useState<LoadedSession | null>(null);
   const [configs, setConfigs] = useState<readonly PresetExportConfig[]>([]);
   const [activeBuildKey, setActiveBuildKey] = useState<string | null>(null);
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('presets');
   const [activeTab, setActiveTab] = useState<ExportTabId>('presets');
+  const [assortMode, setAssortMode] = useState<AssortOutputMode>('wtt-custom-assort');
+  const [traderAlias, setTraderAlias] = useState<WttTraderAlias>('mechanic');
+  const [useCustomTraderId, setUseCustomTraderId] = useState(false);
+  const [customTraderId, setCustomTraderId] = useState('');
+  const [assortDefaults, setAssortDefaults] = useState<AssortItemSettings>(
+    () => createDefaultAssortOptions().defaults,
+  );
+  const [assortOverrides, setAssortOverrides] = useState<
+    Readonly<Record<string, AssortItemOverride>>
+  >({});
   const [searchQuery, setSearchQuery] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -73,6 +98,7 @@ export function App() {
       parseWarnings: result.warnings,
     });
     setConfigs(freshConfigs);
+    setAssortOverrides({});
     setActiveBuildKey(result.builds[0]?.sourceKey ?? null);
     setSearchQuery('');
     setLoadError(null);
@@ -163,11 +189,37 @@ export function App() {
   function handleClear() {
     setSession(null);
     setConfigs([]);
+    setAssortOverrides({});
     setActiveBuildKey(null);
     setSearchQuery('');
     setLoadError(null);
     setAnnouncement('Cleared loaded profile.');
   }
+
+  function updateAssortOverride(sourceKey: string, override: AssortItemOverride | undefined) {
+    setAssortOverrides((prev) => {
+      if (override === undefined) {
+        const next: Record<string, AssortItemOverride> = {};
+        for (const [key, value] of Object.entries(prev)) {
+          if (key !== sourceKey) {
+            next[key] = value;
+          }
+        }
+        return next;
+      }
+      return { ...prev, [sourceKey]: override };
+    });
+  }
+
+  const assortOptions = useMemo<AssortExportOptions>(
+    () => ({
+      mode: assortMode,
+      traderKey: useCustomTraderId ? customTraderId : traderAlias,
+      defaults: assortDefaults,
+      overrides: assortOverrides,
+    }),
+    [assortMode, useCustomTraderId, customTraderId, traderAlias, assortDefaults, assortOverrides],
+  );
 
   const conversion = useMemo(() => {
     if (session === null) {
@@ -183,6 +235,31 @@ export function App() {
     }
     return convertBuildsToPresets(session.builds, configs);
   }, [session, configs]);
+
+  const assortConversion = useMemo(() => {
+    if (session === null) {
+      return {
+        assort: { items: [], barter_scheme: {}, loyal_level_items: {} },
+        wttOutput: null,
+        normalizedTraderKey: null,
+        selectedCount: 0,
+        exportedCount: 0,
+        errors: [],
+        warnings: [],
+      };
+    }
+    return convertBuildsToAssort(session.builds, configs, assortOptions);
+  }, [session, configs, assortOptions]);
+
+  const assortErrorKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const err of assortConversion.errors) {
+      if (err.sourceKey !== undefined) {
+        keys.add(err.sourceKey);
+      }
+    }
+    return keys;
+  }, [assortConversion.errors]);
 
   const configByKey = useMemo(() => {
     const map = new Map<string, PresetExportConfig>();
@@ -286,7 +363,7 @@ export function App() {
                 SPT Preset Exporter
               </h1>
               <p className="truncate text-xs text-[var(--text-secondary)]">
-                Turn saved SPT weapon builds into mod presets
+                Turn SPT weapon builds into presets or trader assorts
               </p>
             </div>
           </div>
@@ -544,12 +621,18 @@ export function App() {
                       const weapon = resolveItemName(build.baseWeaponTpl);
                       const normalizedId = cfg.presetId.trim().toLowerCase();
                       const hasIdIssue =
+                        exportFormat === 'presets' &&
                         cfg.selected &&
                         (!isValidMongoId(normalizedId) || duplicatePresetIds.has(normalizedId));
                       const hasEncConflict =
+                        exportFormat === 'presets' &&
                         cfg.selected &&
                         cfg.includeEncyclopedia &&
                         conflictWeaponTpls.has(build.baseWeaponTpl);
+                      const hasAssortError =
+                        exportFormat === 'assort' && cfg.selected && assortErrorKeys.has(build.sourceKey);
+                      const hasCustomAssortOverride =
+                        exportFormat === 'assort' && assortOverrides[build.sourceKey] !== undefined;
 
                       return (
                         <li
@@ -593,7 +676,7 @@ export function App() {
                                 >
                                   {cfg.name}
                                 </span>
-                                {hasIdIssue || hasEncConflict ? (
+                                {hasIdIssue || hasEncConflict || hasAssortError ? (
                                   <AlertTriangleIcon className="h-3.5 w-3.5 shrink-0 text-[var(--danger-text)]" />
                                 ) : null}
                               </span>
@@ -615,9 +698,14 @@ export function App() {
                                     Skipped
                                   </span>
                                 ) : null}
-                                {cfg.includeEncyclopedia ? (
+                                {exportFormat === 'presets' && cfg.includeEncyclopedia ? (
                                   <span className="text-[var(--danger-text)]">
                                     <code translate="no">_encyclopedia</code>
+                                  </span>
+                                ) : null}
+                                {hasCustomAssortOverride ? (
+                                  <span className="rounded bg-[var(--accent-amber-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--accent-amber)]">
+                                    Custom offer
                                   </span>
                                 ) : null}
                               </span>
@@ -641,6 +729,9 @@ export function App() {
                   key={activeBuild.sourceKey}
                   build={activeBuild}
                   config={activeConfig}
+                  exportFormat={exportFormat}
+                  assortDefaults={assortDefaults}
+                  assortOverride={assortOverrides[activeBuild.sourceKey]}
                   isDuplicateId={duplicatePresetIds.has(activeConfig.presetId.trim().toLowerCase())}
                   hasEncyclopediaConflict={conflictWeaponTpls.has(activeBuild.baseWeaponTpl)}
                   onChange={(patch) => {
@@ -653,6 +744,9 @@ export function App() {
                       );
                     }
                   }}
+                  onAssortOverrideChange={(override) => {
+                    updateAssortOverride(activeBuild.sourceKey, override);
+                  }}
                   onRegenerateBuildIds={() => {
                     regenerateSingleBuildIds(activeBuild.sourceKey);
                   }}
@@ -661,7 +755,18 @@ export function App() {
             </div>
 
             <ExportPreview
+              exportFormat={exportFormat}
+              onExportFormatChange={setExportFormat}
               conversion={conversion}
+              assortConversion={assortConversion}
+              assortOptions={assortOptions}
+              customTraderId={customTraderId}
+              useCustomTraderId={useCustomTraderId}
+              onAssortModeChange={setAssortMode}
+              onTraderAliasChange={setTraderAlias}
+              onToggleCustomTraderId={setUseCustomTraderId}
+              onCustomTraderIdChange={setCustomTraderId}
+              onAssortDefaultsChange={setAssortDefaults}
               activeTab={activeTab}
               onTabChange={setActiveTab}
               onAnnounce={setAnnouncement}

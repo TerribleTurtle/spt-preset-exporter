@@ -79,6 +79,86 @@ export interface PresetExportConfig {
   readonly changeWeaponName: boolean;
   readonly keepWeaponState: boolean;
   readonly includeEncyclopedia: boolean;
+  readonly stripAmmo?: boolean;
+}
+
+export type ExportFormat = 'presets' | 'assort';
+export type AssortOutputMode = 'wtt-custom-assort' | 'raw-assort';
+export type TraderCurrency = 'RUB' | 'USD' | 'EUR' | 'GP';
+export type LoyaltyLevel = 1 | 2 | 3 | 4;
+
+export interface SptAssortRootUpd extends PreservedWeaponUpd {
+  readonly UnlimitedCount: boolean;
+  readonly StackObjectsCount: number;
+  readonly BuyRestrictionMax?: number;
+}
+
+export interface SptAssortItem {
+  readonly _id: string;
+  readonly _tpl: string;
+  readonly parentId: string;
+  readonly slotId?: string;
+  readonly upd?: SptAssortRootUpd | PreservedWeaponUpd;
+}
+
+export interface SptBarterCost {
+  readonly count: number;
+  readonly _tpl: string;
+}
+
+export interface SptTraderAssort {
+  readonly items: readonly SptAssortItem[];
+  readonly barter_scheme: Readonly<Record<string, readonly (readonly SptBarterCost[])[]>>;
+  readonly loyal_level_items: Readonly<Record<string, LoyaltyLevel>>;
+}
+
+export type WttCustomAssortSchemes = Readonly<Record<string, SptTraderAssort>>;
+
+export interface AssortItemSettings {
+  readonly currency: TraderCurrency;
+  readonly price: number;
+  readonly loyaltyLevel: LoyaltyLevel;
+  readonly unlimitedCount: boolean;
+  readonly stockCount: number;
+  readonly buyRestrictionMax?: number;
+}
+
+export interface AssortItemOverride {
+  readonly currency?: TraderCurrency;
+  readonly price?: number;
+  readonly loyaltyLevel?: LoyaltyLevel;
+  readonly unlimitedCount?: boolean;
+  readonly stockCount?: number;
+  readonly buyRestrictionMax?: number | null;
+}
+
+export interface AssortExportOptions {
+  readonly mode: AssortOutputMode;
+  readonly traderKey: string;
+  readonly defaults: AssortItemSettings;
+  readonly overrides?: Readonly<Record<string, AssortItemOverride>>;
+}
+
+export interface AssortConversionError {
+  readonly kind:
+    | 'invalid-trader-id'
+    | 'invalid-price'
+    | 'invalid-loyalty-level'
+    | 'invalid-stock-count'
+    | 'invalid-buy-restriction'
+    | 'missing-root';
+  readonly sourceKey?: string;
+  readonly message: string;
+}
+
+export interface AssortConversionResult {
+  readonly assort: SptTraderAssort;
+  readonly wttOutput: WttCustomAssortSchemes | null;
+  readonly normalizedTraderKey: string | null;
+  readonly selectedCount: number;
+  readonly exportedCount: number;
+  readonly errors: readonly AssortConversionError[];
+  readonly warnings: readonly string[];
 }
 
 export interface EncyclopediaConflict {

@@ -21,7 +21,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function extractPreservedWeaponUpd(
+export function extractPreservedWeaponUpd(
   rawUpd: Readonly<Record<string, unknown>> | undefined,
 ): PreservedWeaponUpd | undefined {
   if (rawUpd === undefined) {
@@ -50,10 +50,33 @@ function extractPreservedWeaponUpd(
   };
 }
 
-function collectReachableItems(build: ParsedWeaponBuild): {
+export function isAmmoSlotId(slotId: string | undefined): boolean {
+  if (slotId === undefined) {
+    return false;
+  }
+  const normalized = slotId.trim().toLowerCase();
+  return (
+    normalized === 'cartridges' ||
+    normalized.startsWith('patron_in_weapon') ||
+    normalized.startsWith('camora_')
+  );
+}
+
+export interface CollectReachableOptions {
+  readonly stripAmmo?: boolean;
+}
+
+export interface ReachableItemsResult {
   readonly ordered: readonly RawSptItem[];
   readonly orphanCount: number;
-} {
+  readonly strippedAmmoCount: number;
+}
+
+export function collectReachableItems(
+  build: ParsedWeaponBuild,
+  options: CollectReachableOptions = {},
+): ReachableItemsResult {
+  const stripAmmo = options.stripAmmo ?? true;
   const byId = new Map<string, RawSptItem>();
   for (const item of build.items) {
     byId.set(item._id, item);
@@ -61,7 +84,7 @@ function collectReachableItems(build: ParsedWeaponBuild): {
 
   const root = byId.get(build.rootItemId);
   if (root === undefined) {
-    return { ordered: [], orphanCount: build.items.length };
+    return { ordered: [], orphanCount: build.items.length, strippedAmmoCount: 0 };
   }
 
   const childrenByParent = new Map<string, RawSptItem[]>();
@@ -73,24 +96,33 @@ function collectReachableItems(build: ParsedWeaponBuild): {
   }
 
   // Breadth-first traversal guarantees root is strictly _items[0] and parents precede children.
+  // Ammo subtrees are still traversed so they are counted as stripped ammo rather than orphans.
   const ordered: RawSptItem[] = [];
-  const visited = new Set<string>();
-  const queue: RawSptItem[] = [root];
-  visited.add(root._id);
+  const visited = new Set<string>([root._id]);
+  const queue: Array<{ readonly item: RawSptItem; readonly inAmmoSubtree: boolean }> = [
+    { item: root, inAmmoSubtree: false },
+  ];
+  let strippedAmmoCount = 0;
 
   let head = 0;
   while (head < queue.length) {
     const current = queue[head];
     head += 1;
     if (current === undefined) break;
-    ordered.push(current);
 
-    const children = childrenByParent.get(current._id);
+    if (current.inAmmoSubtree) {
+      strippedAmmoCount += 1;
+    } else {
+      ordered.push(current.item);
+    }
+
+    const children = childrenByParent.get(current.item._id);
     if (children !== undefined) {
       for (const child of children) {
         if (!visited.has(child._id)) {
           visited.add(child._id);
-          queue.push(child);
+          const childInAmmo = current.inAmmoSubtree || (stripAmmo && isAmmoSlotId(child.slotId));
+          queue.push({ item: child, inAmmoSubtree: childInAmmo });
         }
       }
     }
@@ -98,8 +130,13 @@ function collectReachableItems(build: ParsedWeaponBuild): {
 
   return {
     ordered,
-    orphanCount: build.items.length - ordered.length,
+    orphanCount: Math.max(0, build.items.length - ordered.length - strippedAmmoCount),
+    strippedAmmoCount,
   };
+}
+
+export function countBuildAmmoItems(build: ParsedWeaponBuild): number {
+  return collectReachableItems(build, { stripAmmo: true }).strippedAmmoCount;
 }
 
 export function createInitialConfigs(
@@ -115,6 +152,7 @@ export function createInitialConfigs(
     changeWeaponName: true,
     keepWeaponState: false,
     includeEncyclopedia: false,
+    stripAmmo: true,
   }));
 }
 
@@ -173,7 +211,9 @@ export function convertBuildsToPresets(
     if (build === undefined) continue;
 
     const presetId = cfg.presetId.trim().toLowerCase();
-    const { ordered, orphanCount } = collectReachableItems(build);
+    const { ordered, orphanCount } = collectReachableItems(build, {
+      stripAmmo: cfg.stripAmmo ?? true,
+    });
     if (ordered.length === 0) {
       errors.push({
         kind: 'missing-root',

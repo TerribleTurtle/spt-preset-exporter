@@ -271,6 +271,82 @@ describe('convertBuildsToPresets', () => {
       firstRun.itemPresets[presetBId]?._items,
     );
   });
+
+  it('strips chambered rounds, magazine cartridges, revolver camora slots, and their descendants by default', () => {
+    const MAG_TPL = '55d4887d4bdc2d962f8b4570';
+    const AMMO_TPL = '54527a984bdc2d4e668b4567';
+    const SUB_TPL = '54527ac44bdc2d36668b4567';
+
+    const loadedBuild = makeSampleBuild({
+      sourceKey: 'loaded-1',
+      items: [
+        { _id: 'old_root_id', _tpl: M4_TPL },
+        { _id: 'old_mag_id', _tpl: MAG_TPL, parentId: 'old_root_id', slotId: 'mod_magazine' },
+        { _id: 'ammo_mag_stack', _tpl: AMMO_TPL, parentId: 'old_mag_id', slotId: 'cartridges' },
+        { _id: 'ammo_mag_nested', _tpl: SUB_TPL, parentId: 'ammo_mag_stack', slotId: 'nested_child' },
+        { _id: 'ammo_chamber', _tpl: AMMO_TPL, parentId: 'old_root_id', slotId: 'patron_in_weapon' },
+        {
+          _id: 'ammo_chamber_2',
+          _tpl: AMMO_TPL,
+          parentId: 'old_root_id',
+          slotId: 'patron_in_weapon_001',
+        },
+        { _id: 'ammo_camora', _tpl: AMMO_TPL, parentId: 'old_mag_id', slotId: 'camora_000' },
+      ],
+    });
+
+    const initialConfigs = createInitialConfigs([loadedBuild], makeDeterministicGen());
+    expect(initialConfigs[0]?.stripAmmo).toBe(true);
+
+    const strippedOutput = convertBuildsToPresets(
+      [loadedBuild],
+      [
+        {
+          sourceKey: loadedBuild.sourceKey,
+          selected: true,
+          presetId: '67aa00000000000000000031',
+          name: 'Loaded M4',
+          changeWeaponName: true,
+          keepWeaponState: false,
+          includeEncyclopedia: false,
+        },
+      ],
+      makeDeterministicGen(),
+    );
+
+    expect(strippedOutput.errors).toHaveLength(0);
+    // Stripped ammo must NOT be reported as orphaned parts
+    expect(strippedOutput.warnings).toHaveLength(0);
+    const strippedItems = strippedOutput.itemPresets['67aa00000000000000000031']?._items ?? [];
+    expect(strippedItems.map((item) => item._tpl)).toEqual([M4_TPL, MAG_TPL]);
+
+    // Opting out preserves all ammo slots and descendants
+    const keptOutput = convertBuildsToPresets(
+      [loadedBuild],
+      [
+        {
+          sourceKey: loadedBuild.sourceKey,
+          selected: true,
+          presetId: '67aa00000000000000000032',
+          name: 'Loaded M4 Kept',
+          changeWeaponName: true,
+          keepWeaponState: false,
+          includeEncyclopedia: false,
+          stripAmmo: false,
+        },
+      ],
+      makeDeterministicGen(),
+    );
+
+    expect(keptOutput.errors).toHaveLength(0);
+    expect(keptOutput.warnings).toHaveLength(0);
+    const keptItems = keptOutput.itemPresets['67aa00000000000000000032']?._items ?? [];
+    expect(keptItems).toHaveLength(7);
+    expect(keptItems.some((item) => item.slotId === 'cartridges')).toBe(true);
+    expect(keptItems.some((item) => item.slotId === 'patron_in_weapon')).toBe(true);
+    expect(keptItems.some((item) => item.slotId === 'patron_in_weapon_001')).toBe(true);
+    expect(keptItems.some((item) => item.slotId === 'camora_000')).toBe(true);
+  });
 });
 
 import { SAMPLE_PROFILE_JSON } from '../src/core/sampleProfile';

@@ -19,26 +19,9 @@ Planned features and improvements for **SPT Preset Exporter**.
 
 ## Promoted (Up Next)
 
-### 1. Trader Assort Export (`CustomAssortSchemes` & Raw `assort.json`)
+### 1. Extract Weapons from Stash & Equipped PMC Gear
 
-Add an output format switcher alongside `ItemPresets` + `en.json` to export selected builds as ready-to-sell pre-built weapons for custom or vanilla traders.
-
-**Verified schema contract:**
-- **Two distinct outer shapes** (do not conflate them):
-  - **WTT-CommonLib (`db/CustomAssortSchemes/*.json`):** `Dictionary<string, TraderAssort>` wrapped by a trader key—either a 24-hex trader MongoId or a case-insensitive alias from [`TraderIds.TraderMap`](https://github.com/WelcomeToThursday/WTT-CommonLib/blob/main/WTT-ServerCommonLib/Models/TraderIds.cs#L7-L19) (`mechanic`, `skier`, `peacekeeper`, `therapist`, `prapor`, `jaeger`, `ragman`, `fence`, `ref`, `badger`) ([`WTTCustomAssortSchemeService.cs#L49`](https://github.com/WelcomeToThursday/WTT-CommonLib/blob/main/WTT-ServerCommonLib/Services/WTTCustomAssortSchemeService.cs#L49), [`#L69-L106`](https://github.com/WelcomeToThursday/WTT-CommonLib/blob/main/WTT-ServerCommonLib/Services/WTTCustomAssortSchemeService.cs#L69-L106)).
-  - **Raw SPT (`assort.json`):** Bare `TraderAssort` object (`{ items, barter_scheme, loyal_level_items }`, no outer trader key) matching SPT 3.11 ([`ITrader.ts#L82-L96`](https://github.com/sp-tarkov/server/blob/master/project/src/models/eft/common/tables/ITrader.ts#L82-L96)) and 4.x/5.0 ([`Trader.cs#L240-L268`](https://github.com/SP-Tushonka/server-csharp/blob/5.0x-dev/Libraries/SPTushonka.Server.Core/Models/Eft/Common/Tables/Trader.cs#L240-L268)).
-- **Root weapon item in `items`:** Minted 24-hex `_id`, `"parentId": "hideout"`, `"slotId": "hideout"`, and `upd` containing stock fields (`UnlimitedCount: true` + `StackObjectsCount: 999999` when unlimited; `UnlimitedCount: false` + `StackObjectsCount: <count>` when limited; optional `BuyRestrictionMax`) ([`WTT-CommonLib/README.md#L939-L989`](https://github.com/WelcomeToThursday/WTT-CommonLib/blob/main/README.md#L939-L989), [`Item.cs#L136-L168`](https://github.com/SP-Tushonka/server-csharp/blob/5.0x-dev/Libraries/SPTushonka.Server.Core/Models/Eft/Common/Tables/Item.cs#L136-L168)). Child attachments keep remapped `parentId` + `slotId` and strip `location`/`SpawnedInSession`.
-- **`barter_scheme`:** Nested 2D array (`Record<MongoId, BarterScheme[][]>`) keyed by the **root weapon's `_id`**: `{ "<rootItemId>": [[{ "count": <price>, "_tpl": "<currencyTpl>" }]] }` ([`Trader.cs#L248-L265`](https://github.com/SP-Tushonka/server-csharp/blob/5.0x-dev/Libraries/SPTushonka.Server.Core/Models/Eft/Common/Tables/Trader.cs#L248-L265)).
-- **`loyal_level_items`:** `Record<MongoId, number>` keyed by the **root weapon's `_id`**, values `1`–`4` ([`Trader.cs#L251-L252`](https://github.com/SP-Tushonka/server-csharp/blob/5.0x-dev/Libraries/SPTushonka.Server.Core/Models/Eft/Common/Tables/Trader.cs#L251-L252)).
-- **Currency `_tpl` IDs** ([`Money.cs#L7-L10`](https://github.com/SP-Tushonka/server-csharp/blob/5.0x-dev/Libraries/SPTushonka.Server.Core/Models/Enums/Money.cs#L7-L10)): RUB `5449016a4bdc2d6f028b456f`, USD `5696686a4bdc2da3298b456a`, EUR `569668774bdc2da2298b4568`, GP `5d235b4d86f7742e017bc88a`.
-
-**Acceptance criteria:**
-- Output switcher supports both **WTT `CustomAssortSchemes`** (with trader alias dropdown or custom 24-hex trader ID input, validated before export) and **Raw `assort.json`**.
-- Supports bulk defaults + per-build overrides for currency (RUB / USD / EUR / GP), positive numeric price, loyalty level (1–4), unlimited vs. finite stock, and optional buy restriction (`BuyRestrictionMax`).
-- Every selected weapon emits a unique root `_id` referenced identically across `items`, `barter_scheme`, and `loyal_level_items`, with zero ID collisions across builds and stripped ammo/stash fields.
-- Unit tests verify both output shapes, remapped parent chains, invalid custom trader ID rejection, and deterministic per-build ID stability.
-
-### 2. Extract Weapons from Stash & Equipped PMC Gear (with Ammo Stripping)
+*(Trader Assort Export and default-on ammo stripping shipped; remaining promoted item is PMC stash & equipped weapon extraction below.)*
 
 Scan `characters.pmc.Inventory.items` when a full SPT profile JSON is loaded so users can export guns they built in-stash or equipped on their PMC without saving a Workbench preset first, and strip loaded ammunition cleanly by default.
 

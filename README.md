@@ -1,6 +1,6 @@
 # SPT Preset Exporter
 
-100% browser-local web tool for Single Player Tarkov (SPT 3.11 / 4.x / 5.0) modders: drop your profile JSON, pick saved weapon builds, inspect attachments, and export ready-to-use `ItemPresets` / WTT-CommonLib JSON and Locale JSON.
+100% browser-local web tool for Single Player Tarkov (SPT 3.11 / 4.x / 5.0) modders: drop your profile JSON, pick weapon builds, inspect attachments, and export ready-to-use `ItemPresets` + Locale JSON or Trader Assort (`CustomAssortSchemes` / raw `assort.json`).
 
 Live URL: [https://spt-presets.terribleturtles.dev](https://spt-presets.terribleturtles.dev)
 
@@ -8,9 +8,9 @@ Live URL: [https://spt-presets.terribleturtles.dev](https://spt-presets.terrible
 
 - **Reads SPT profile & build JSON locally:** supports standard SPT 3.11 / 4.x / 5.0 profiles (`userbuilds.weaponBuilds`), legacy lowercase `weaponbuilds` (array or map), single weapon build exports (such as SPT Profile Editor exports), and existing `ItemPresets` dictionaries.
 - **Mints collision-free 24-hex MongoIds:** generates fresh preset and item IDs with automatic `parentId` chain remapping, guarantees the root weapon is `_items[0]`, and lets you edit any preset `_id` or regenerate IDs on demand.
-- **Cleans stash/profile fields:** strips `location` and `upd` metadata (`Repairable`, `SpawnedInSession`, grid coordinates) by default, with an opt-in toggle to keep `FireMode` and `Foldable`.
+- **Cleans stash/profile fields & loaded ammo:** strips `location`, `upd` metadata (`Repairable`, `SpawnedInSession`, grid coordinates), and loaded ammo (`patron_in_weapon*`, `cartridges`, `camora_*`) by default, with per-build toggles to keep ammo or preserve `FireMode` and `Foldable`.
 - **Guards against `PresetHelper` crashes:** omits `_encyclopedia` by default and shows a crash warning plus same-weapon duplicate detection whenever `_encyclopedia` is toggled on.
-- **Exports both presets and locales:** live preview, Copy, and Download `.json` for `db/CustomWeaponPresets/*.json` (`globalTable.ItemPresets`) and `db/CustomLocales/en.json` (`<presetId>: "<name>"` entries for presets with `_changeWeaponName: true`).
+- **Exports presets, locales, and trader assorts:** live preview, Copy, and Download `.json` for `db/CustomWeaponPresets/*.json` (`globalTable.ItemPresets`), `db/CustomLocales/en.json`, `db/CustomAssortSchemes/*.json` (wrapped by trader alias or custom 24-hex trader ID), and raw `assort.json` with bulk defaults plus per-weapon currency/price/loyalty/stock/buy-limit overrides.
 - **Offline part names:** bundles a static build-time `_tpl -> shortName` map (plain ID-to-name strings only; zero game icons, textures, models, or lore) and falls back cleanly to raw 24-hex IDs for custom modded parts.
 
 ## Privacy
@@ -54,7 +54,7 @@ GitHub Actions (`.github/workflows/ci.yml` and `.github/workflows/deploy.yml`) r
 
 ## Roadmap
 
-Planned work is tracked in [BACKLOG.md](BACKLOG.md) — next up are Trader Assort export (`db/CustomAssortSchemes/*.json` and raw `assort.json`) and extracting weapons directly from PMC stash and equipped slots (with default-on ammo stripping).
+Planned work is tracked in [BACKLOG.md](BACKLOG.md) — next up is extracting weapons directly from PMC stash and equipped slots.
 
 ## How this is built
 
