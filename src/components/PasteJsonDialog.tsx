@@ -94,7 +94,7 @@ export function PasteJsonDialog({ open, onClose, onImport }: PasteJsonDialogProp
     >
       <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-panel-header)] px-5 py-3.5">
         <h2 id={titleId} className="text-base font-semibold text-[var(--text-primary)]">
-          Paste Profile or Weapon Build JSON
+          Paste JSON
         </h2>
         <button
           type="button"
@@ -117,9 +117,8 @@ export function PasteJsonDialog({ open, onClose, onImport }: PasteJsonDialogProp
       >
         <div>
           <label htmlFor={fieldId} className="block text-xs leading-relaxed text-[var(--text-secondary)]">
-            Paste a full SPT profile, a <code translate="no">userbuilds</code> block, a single
-            weapon build export, or an existing <code translate="no">ItemPresets</code> object.
-            Parsed strictly in your browser.
+            Paste a full SPT profile, a single weapon build, or an{' '}
+            <code translate="no">ItemPresets</code> file. Everything stays in your browser.
           </label>
           <textarea
             ref={textareaRef}

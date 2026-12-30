@@ -45,7 +45,7 @@ function TreeBranch({ node, depth }: TreeBranchProps) {
         <div className="flex shrink-0 items-center gap-1.5">
           {resolved.isCustom ? (
             <span className="rounded border border-[var(--warning-border)] bg-[var(--warning-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--warning-text)]">
-              Custom mod
+              Custom part
             </span>
           ) : (
             <span
@@ -77,7 +77,7 @@ export function AttachmentTree({ tree }: AttachmentTreeProps) {
   if (tree.root === null) {
     return (
       <p className="text-xs text-[var(--danger-text)]">
-        Root weapon item could not be resolved for this build.
+        Couldn’t find the base weapon for this build.
       </p>
     );
   }
@@ -92,16 +92,16 @@ export function AttachmentTree({ tree }: AttachmentTreeProps) {
 
       {tree.truncatedCount > 0 ? (
         <p className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-secondary)]">
-          Attachment tree preview truncated for responsiveness ({tree.truncatedCount} additional
-          reachable {tree.truncatedCount === 1 ? 'part' : 'parts'} hidden; all reachable parts are
-          still exported).
+          Showing the first batch of parts to keep things fast ({tree.truncatedCount} more hidden,
+          but all of them will still export).
         </p>
       ) : null}
 
       {tree.orphans.length > 0 ? (
         <p className="rounded-md border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3 py-2 text-xs text-[var(--warning-text)]">
-          {tree.orphans.length} orphaned item{tree.orphans.length === 1 ? '' : 's'} with missing
-          parent references will be omitted from the exported preset.
+          {tree.orphans.length}{' '}
+          {tree.orphans.length === 1 ? 'part wasn’t' : 'parts weren’t'} attached to the gun
+          properly and will be left out of the export.
         </p>
       ) : null}
     </div>

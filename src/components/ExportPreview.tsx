@@ -88,7 +88,7 @@ export function ExportPreview({
       setCopyStatus('copied');
       onAnnounce(
         activeTab === 'presets'
-          ? 'Copied ItemPresets JSON to clipboard.'
+          ? 'Copied Presets JSON to clipboard.'
           : 'Copied Locale JSON to clipboard.',
       );
       if (copyTimerRef.current !== null) {
@@ -156,14 +156,14 @@ export function ExportPreview({
               id="output-heading"
               className="text-sm font-semibold tracking-[-0.01em] text-[var(--text-primary)]"
             >
-              Mod Files Output
+              Output
             </h2>
             <p className="mt-0.5 text-xs tabular-nums text-[var(--text-secondary)]">
               {conversion.exportedCount}{' '}
               {conversion.exportedCount === 1 ? 'preset' : 'presets'} · {totalItemCount}{' '}
-              {totalItemCount === 1 ? 'item' : 'items'}
+              {totalItemCount === 1 ? 'part' : 'parts'}
               {localeCount > 0
-                ? ` · ${localeCount} locale ${localeCount === 1 ? 'key' : 'keys'}`
+                ? ` · ${localeCount} ${localeCount === 1 ? 'locale entry' : 'locale entries'}`
                 : ''}
             </p>
           </div>
@@ -211,7 +211,7 @@ export function ExportPreview({
       <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 pt-1 sm:px-4">
         <div
           role="tablist"
-          aria-label="Mod file output tabs"
+          aria-label="Output tabs"
           className="workbench-scroll flex items-center gap-0.5 overflow-x-auto sm:gap-1"
         >
           <button
@@ -231,7 +231,7 @@ export function ExportPreview({
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <span>ItemPresets / WTT JSON</span>
+            <span>Presets JSON</span>
             <span className="tabular-nums text-xs text-[var(--text-muted)]">
               ({conversion.exportedCount})
             </span>
@@ -259,9 +259,9 @@ export function ExportPreview({
             {localeCount > 0 ? (
               <span
                 className="rounded-full border border-[var(--accent-amber-border)] bg-[var(--accent-amber-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-amber)] sm:px-2 sm:text-[11px]"
-                title="Required when _changeWeaponName is active so SPT displays custom build names"
+                title='Needed when "Show this name in-game" is on so SPT displays your custom build names'
               >
-                Required
+                Needed
               </span>
             ) : null}
           </button>
@@ -340,11 +340,11 @@ export function ExportPreview({
               >
                 <AlertTriangleIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>
-                  Duplicate <code translate="no">_encyclopedia</code> for {weaponName} (
-                  <code translate="no">{conflict.weaponTpl}</code>) on{' '}
-                  {conflict.presetNames.join(', ')}. Turn off{' '}
-                  <code translate="no">_encyclopedia</code> on duplicate builds to avoid an SPT
-                  server boot crash.
+                  More than one preset for {weaponName} (
+                  <code translate="no">{conflict.weaponTpl}</code>) has{' '}
+                  <code translate="no">_encyclopedia</code> turned on (
+                  {conflict.presetNames.join(', ')}). Turn it off on the extras so SPT doesn’t crash
+                  on startup.
                 </span>
               </div>
             );
@@ -370,17 +370,17 @@ export function ExportPreview({
       >
         {activeTab === 'presets' && conversion.exportedCount === 0 ? (
           <p className="max-w-[60ch] text-sm leading-relaxed text-[var(--text-secondary)]">
-            No builds are included yet. Check at least one valid weapon build in{' '}
-            <strong className="font-medium text-[var(--text-primary)]">Build Picker</strong> (or
-            click <strong className="font-medium text-[var(--text-primary)]">Include in Export</strong>{' '}
-            in the inspector) to generate <code translate="no">ItemPresets</code> JSON.
+            No builds selected yet. Check at least one build under{' '}
+            <strong className="font-medium text-[var(--text-primary)]">Weapon builds</strong> to
+            generate your presets.
           </p>
         ) : activeTab === 'locales' && localeCount === 0 ? (
           <p className="max-w-[60ch] text-sm leading-relaxed text-[var(--text-secondary)]">
-            No included builds have <code translate="no">_changeWeaponName</code> enabled. Turn on{' '}
-            <strong className="font-medium text-[var(--text-primary)]">Override weapon name</strong>{' '}
-            under <strong className="font-medium text-[var(--text-primary)]">Identity</strong> to
-            emit <code translate="no">en.json</code> locale entries.
+            None of your selected builds use custom names. Turn on{' '}
+            <strong className="font-medium text-[var(--text-primary)]">
+              Show this name in-game
+            </strong>{' '}
+            if you want an <code translate="no">en.json</code> file.
           </p>
         ) : (
           <pre

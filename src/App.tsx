@@ -7,7 +7,6 @@ import {
   CrosshairMarkIcon,
   LayersIcon,
   RefreshIcon,
-  ShieldCheckIcon,
   UploadIcon,
   XIcon,
 } from './components/Icons';
@@ -146,7 +145,7 @@ export function App() {
       presetId: nextPresetId,
       itemIdSeed: mintRandomSeedHex(),
     });
-    setAnnouncement('Regenerated preset and item MongoIds for the active build.');
+    setAnnouncement('Generated new IDs for this build.');
   }
 
   function regenerateAllIds() {
@@ -158,7 +157,7 @@ export function App() {
         itemIdSeed: mintRandomSeedHex(),
       })),
     );
-    setAnnouncement('Regenerated preset and item MongoIds for all builds.');
+    setAnnouncement('Generated new IDs for all builds.');
   }
 
   function handleClear() {
@@ -260,7 +259,7 @@ export function App() {
       className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]"
     >
       <a href="#main-workbench" className="skip-link">
-        Skip to workbench
+        Skip to main content
       </a>
 
       <div role="status" aria-live="polite" className="sr-only">
@@ -287,53 +286,42 @@ export function App() {
                 SPT Preset Exporter
               </h1>
               <p className="truncate text-xs text-[var(--text-secondary)]">
-                Profile weapon builds to <code translate="no">ItemPresets</code> / WTT-CommonLib &amp;
-                Locale JSON
+                Turn saved SPT weapon builds into mod presets
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-olive-border)] bg-[var(--accent-olive-bg)] px-3 py-1 text-xs font-medium text-[var(--accent-olive)]"
-              title="All parsing and JSON generation runs inside your browser with zero outbound network requests."
-            >
-              <ShieldCheckIcon className="h-3.5 w-3.5" />
-              100% browser-local · never uploaded
-            </span>
-
-            {session !== null ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    fileInputRef.current?.click();
-                  }}
-                  className="btn-press inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
-                >
-                  <UploadIcon className="h-3.5 w-3.5" />
-                  Open File
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPasteOpen(true);
-                  }}
-                  className="btn-press inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
-                >
-                  <CodeIcon className="h-3.5 w-3.5" />
-                  Paste JSON
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClear}
-                  className="btn-press inline-flex min-h-[38px] items-center rounded-md border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-                >
-                  Clear
-                </button>
-              </>
-            ) : null}
-          </div>
+          {session !== null ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  fileInputRef.current?.click();
+                }}
+                className="btn-press inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
+              >
+                <UploadIcon className="h-3.5 w-3.5" />
+                Open File
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPasteOpen(true);
+                }}
+                className="btn-press inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
+              >
+                <CodeIcon className="h-3.5 w-3.5" />
+                Paste JSON
+              </button>
+              <button
+                type="button"
+                onClick={handleClear}
+                className="btn-press inline-flex min-h-[38px] items-center rounded-md border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              >
+                Clear
+              </button>
+            </div>
+          ) : null}
         </div>
       </header>
 
@@ -347,7 +335,7 @@ export function App() {
             className="mb-4 flex items-center gap-2.5 rounded-lg border border-dashed border-[var(--accent-amber)] bg-[var(--accent-amber-bg)] px-4 py-2.5 text-xs font-medium text-[var(--accent-amber)]"
           >
             <UploadIcon className="h-4 w-4 shrink-0" />
-            <span>Drop JSON file anywhere to replace the active profile session.</span>
+            <span>Drop a JSON file to load a different profile.</span>
           </div>
         ) : null}
 
@@ -394,13 +382,13 @@ export function App() {
                     id="intake-heading"
                     className="text-lg font-semibold text-[var(--text-primary)] [text-wrap:balance]"
                   >
-                    Drop an SPT profile JSON to convert saved weapon builds
+                    Drop your SPT profile here
                   </h2>
                   <p className="mt-1.5 max-w-[65ch] text-sm leading-relaxed text-[var(--text-secondary)]">
-                    Reads <code translate="no">userbuilds.weaponBuilds</code> from SPT 3.11, 4.x, or
-                    5.0 profiles, legacy <code translate="no">weaponbuilds</code>, single-build
-                    exports, or existing <code translate="no">ItemPresets</code> dictionaries. Your
-                    file stays on your device.
+                    Pulls out your saved weapon builds so you can use them in mods. Works with SPT
+                    3.11, 4.x, and 5.0 profiles, single build exports, or{' '}
+                    <code translate="no">ItemPresets</code> files. Everything stays on your
+                    computer.
                   </p>
                 </div>
               </div>
@@ -414,7 +402,7 @@ export function App() {
                   className="btn-press inline-flex min-h-[44px] items-center gap-2 rounded-md bg-[var(--accent-amber)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-amber-ink)] hover:bg-[var(--accent-amber-hover)]"
                 >
                   <UploadIcon className="h-4 w-4" />
-                  Choose Profile JSON
+                  Choose a file
                 </button>
 
                 <button
@@ -435,37 +423,13 @@ export function App() {
                   }}
                   className="btn-press inline-flex min-h-[44px] items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-transparent px-4 py-2.5 text-sm font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                 >
-                  Load Sample Profile
+                  Try a sample
                 </button>
               </div>
 
-              <dl className="mt-6 grid gap-4 border-t border-[var(--border-subtle)] pt-5 text-xs sm:grid-cols-3">
-                <div>
-                  <dt className="font-medium text-[var(--text-primary)]">Fresh 24-hex IDs</dt>
-                  <dd className="mt-1 leading-relaxed text-[var(--text-secondary)]">
-                    Mints collision-free MongoIds and remaps every <code translate="no">parentId</code>{' '}
-                    chain automatically.
-                  </dd>
-                </div>
-                <div>
-                  <dt className="font-medium text-[var(--text-primary)]">
-                    Offline part resolution
-                  </dt>
-                  <dd className="mt-1 leading-relaxed tabular-nums text-[var(--text-secondary)]">
-                    {bundledCount.toLocaleString('en-US')} vanilla short names bundled locally;
-                    custom mod IDs pass through safely.
-                  </dd>
-                </div>
-                <div>
-                  <dt className="font-medium text-[var(--text-primary)]">
-                    Crash-guarded defaults
-                  </dt>
-                  <dd className="mt-1 leading-relaxed text-[var(--text-secondary)]">
-                    Strips stash <code translate="no">upd</code> fields and keeps{' '}
-                    <code translate="no">_encyclopedia</code> off unless opted in.
-                  </dd>
-                </div>
-              </dl>
+              <p className="mt-6 border-t border-[var(--border-subtle)] pt-4 text-xs leading-relaxed text-[var(--text-muted)]">
+                Fresh IDs, cleaned-up stash data, and custom mod parts are handled automatically.
+              </p>
             </div>
           </section>
         ) : (
@@ -483,7 +447,7 @@ export function App() {
                         id="picker-heading"
                         className="text-sm font-semibold tracking-[-0.01em] text-[var(--text-primary)]"
                       >
-                        Build Picker
+                        Weapon builds
                       </h2>
                       <p className="mt-0.5 truncate text-xs text-[var(--text-secondary)]">
                         <span className="font-medium text-[var(--text-primary)]">
@@ -505,7 +469,7 @@ export function App() {
                     className="btn-press inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
                   >
                     <RefreshIcon className="h-3.5 w-3.5" />
-                    Regenerate All Builds
+                    New IDs for all
                   </button>
                 </div>
 
@@ -536,7 +500,7 @@ export function App() {
                       className="tactical-checkbox"
                     />
                     <span className="tabular-nums">
-                      Include all ({selectedCount}/{configs.length})
+                      Select all ({selectedCount}/{configs.length})
                     </span>
                   </label>
 
@@ -557,7 +521,7 @@ export function App() {
                         onChange={(e) => {
                           setSearchQuery(e.target.value);
                         }}
-                        placeholder="Filter builds…"
+                        placeholder="Search builds…"
                         className="block min-h-[36px] w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)]"
                       />
                     </search>
@@ -570,7 +534,7 @@ export function App() {
                 >
                   {filteredBuilds.length === 0 ? (
                     <li className="px-4 py-6 text-center text-xs text-[var(--text-secondary)]">
-                      No weapon builds match “{searchQuery}”.
+                      No builds match “{searchQuery}”.
                     </li>
                   ) : (
                     filteredBuilds.map((build) => {
@@ -648,7 +612,7 @@ export function App() {
                                 </span>
                                 {!cfg.selected ? (
                                   <span className="rounded bg-[var(--warning-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--warning-text)]">
-                                    Excluded
+                                    Skipped
                                   </span>
                                 ) : null}
                                 {cfg.includeEncyclopedia ? (
@@ -659,15 +623,11 @@ export function App() {
                               </span>
                             </span>
 
-                            <span
-                              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                                isActive
-                                  ? 'border border-[var(--accent-amber-border)] bg-[var(--accent-amber-bg)] text-[var(--accent-amber)]'
-                                  : 'text-[var(--text-muted)]'
-                              }`}
-                            >
-                              {isActive ? 'Inspecting' : 'Inspect'}
-                            </span>
+                            {isActive ? (
+                              <span className="shrink-0 rounded-full border border-[var(--accent-amber-border)] bg-[var(--accent-amber-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent-amber)]">
+                                Editing
+                              </span>
+                            ) : null}
                           </button>
                         </li>
                       );
@@ -689,7 +649,7 @@ export function App() {
                       setAnnouncement(
                         patch.selected
                           ? `Included ${activeConfig.name} in export.`
-                          : `Excluded ${activeConfig.name} from export.`,
+                          : `Skipped ${activeConfig.name} in export.`,
                       );
                     }
                   }}
@@ -713,11 +673,11 @@ export function App() {
       <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-3 text-xs text-[var(--text-secondary)] sm:px-6">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
           <span>
-            SPT Preset Exporter · runs locally with zero runtime network requests
+            Everything runs in your browser — your files are never uploaded.
           </span>
           <span className="tabular-nums text-[var(--text-muted)]">
-            {bundledCount.toLocaleString('en-US')} offline item names · SPT 3.11 / 4.x / 5.0 &amp;
-            WTT-CommonLib
+            SPT 3.11 / 4.x / 5.0 &amp; WTT-CommonLib · {bundledCount.toLocaleString('en-US')} item
+            names built in
           </span>
         </div>
       </footer>

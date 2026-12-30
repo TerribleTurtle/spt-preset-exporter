@@ -50,9 +50,9 @@ export function BuildInspector({
 
   const idValid = isValidMongoId(config.presetId.trim());
   const idError = !idValid
-    ? 'Enter a 24-character hexadecimal MongoId (0–9, a–f) or regenerate this build’s IDs.'
+    ? 'Needs to be a 24-character hex ID (0–9, a–f), or click New IDs.'
     : isDuplicateId
-      ? 'Another selected build already uses this _id. Pick a unique 24-hex ID or regenerate.'
+      ? 'Another selected build already uses this ID. Pick a different one or click New IDs.'
       : null;
 
   const needsAdvancedAttention = config.includeEncyclopedia || idError !== null;
@@ -77,7 +77,7 @@ export function BuildInspector({
               id="inspector-heading"
               className="text-sm font-semibold tracking-[-0.01em] text-[var(--text-primary)]"
             >
-              Active Build Inspector
+              Build settings
             </h2>
             <p className="mt-0.5 truncate text-xs text-[var(--text-secondary)]">
               <span className="font-medium text-[var(--text-primary)]">{config.name}</span>
@@ -102,12 +102,9 @@ export function BuildInspector({
             <div className="flex min-w-0 flex-1 items-start gap-2.5 text-xs leading-relaxed">
               <EyeOffIcon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning-text)]" />
               <div className="min-w-0">
-                <p className="font-semibold text-[var(--warning-text)]">
-                  Excluded from mod files
-                </p>
+                <p className="font-semibold text-[var(--warning-text)]">Skipped for now</p>
                 <p className="text-[var(--text-secondary)]">
-                  Edits below are kept, but this build is unchecked in Build Picker and omitted from
-                  export.
+                  Your changes are saved, but this build won’t be in the export.
                 </p>
               </div>
             </div>
@@ -119,26 +116,14 @@ export function BuildInspector({
               className="btn-press inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-md bg-[var(--accent-amber)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-amber-ink)] hover:bg-[var(--accent-amber-hover)]"
             >
               <CheckIcon className="h-3.5 w-3.5" />
-              Include in Export
+              Include
             </button>
           </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[var(--accent-olive-border)] bg-[var(--accent-olive-bg)] px-3.5 py-2">
-            <div className="flex min-w-0 flex-1 items-start gap-2 text-xs leading-relaxed">
-              <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-olive)]" />
-              <p className="min-w-0">
-                <span className="font-medium text-[var(--accent-olive)]">Included in export</span>
-                <span className="text-[var(--text-secondary)]">
-                  {' '}
-                  · Emits to <code translate="no">ItemPresets</code>
-                  {config.changeWeaponName ? (
-                    <>
-                      {' '}
-                      &amp; <code translate="no">Locale JSON</code>
-                    </>
-                  ) : null}
-                </span>
-              </p>
+            <div className="flex min-w-0 flex-1 items-center gap-2 text-xs leading-relaxed">
+              <CheckIcon className="h-3.5 w-3.5 shrink-0 text-[var(--accent-olive)]" />
+              <span className="font-medium text-[var(--accent-olive)]">Included in export</span>
             </div>
             <button
               type="button"
@@ -147,22 +132,18 @@ export function BuildInspector({
               }}
               className="btn-press inline-flex min-h-[32px] shrink-0 items-center rounded-md border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--warning-border)] hover:text-[var(--warning-text)]"
             >
-              Exclude
+              Skip
             </button>
           </div>
         )}
 
         <div className="space-y-3">
-          <h3 className="text-xs font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
-            Identity
-          </h3>
-
           <div className="min-w-0">
             <label
               htmlFor={nameInputId}
               className="block text-xs font-medium text-[var(--text-primary)]"
             >
-              Preset Name (<code translate="no">_name</code> &amp; locale value)
+              Preset name
             </label>
             <input
               id={nameInputId}
@@ -193,20 +174,14 @@ export function BuildInspector({
               className="min-w-0 flex-1 cursor-pointer text-xs leading-relaxed"
             >
               <span className="block font-medium text-[var(--text-primary)]">
-                Override weapon name (<code translate="no">_changeWeaponName</code>)
+                Show this name in-game
               </span>
               <span className="text-[var(--text-secondary)]">
-                Adds this preset ID to <code translate="no">en.json</code> so SPT shows your custom
-                build name in-game instead of the raw ID.
+                Adds an entry to <code translate="no">en.json</code> so SPT shows your preset name
+                instead of a random ID.
               </span>
             </label>
           </div>
-        </div>
-
-        <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
-          <h3 className="text-xs font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
-            Clean-up Options
-          </h3>
 
           <div className="flex min-h-[44px] items-start gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 hover:border-[var(--border-strong)]">
             <input
@@ -223,12 +198,10 @@ export function BuildInspector({
               className="min-w-0 flex-1 cursor-pointer text-xs leading-relaxed"
             >
               <span className="block font-medium text-[var(--text-primary)]">
-                Keep <code translate="no">FireMode</code> &amp; <code translate="no">Foldable</code>{' '}
-                state
+                Keep fire mode &amp; folded stock state
               </span>
               <span className="text-[var(--text-secondary)]">
-                Off by default. Stash durability, FiR tags, and grid coordinates are always stripped
-                cleanly.
+                Durability, Found in Raid tags, and stash position are always removed.
               </span>
             </label>
           </div>
@@ -239,7 +212,7 @@ export function BuildInspector({
             <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] select-none hover:bg-[var(--bg-hover)]">
               <span className="inline-flex items-center gap-2">
                 <ChevronRightIcon className="disclosure-chevron h-3.5 w-3.5 text-[var(--text-muted)]" />
-                <span>Attachment Tree</span>
+                <span>Parts list</span>
               </span>
               <span className="flex items-center gap-2 tabular-nums">
                 {customPartCount > 0 ? (
@@ -278,19 +251,19 @@ export function BuildInspector({
                     needsAdvancedAttention ? 'text-[var(--danger-text)]' : 'text-[var(--text-muted)]'
                   }`}
                 />
-                <span>Advanced / SPT Crash Guard</span>
+                <span>Advanced</span>
               </span>
               <span className="shrink-0 text-[11px] font-medium">
                 {idError !== null ? (
                   <span className="rounded-full border border-[var(--danger-border)] bg-[var(--bg-panel)] px-2 py-0.5 text-[var(--danger-text)]">
-                    ID Error
+                    Check ID
                   </span>
                 ) : config.includeEncyclopedia ? (
                   <span className="rounded-full border border-[var(--danger-border)] bg-[var(--bg-panel)] px-2 py-0.5 text-[var(--danger-text)]">
-                    Crash Guard Active
+                    Crash warning
                   </span>
                 ) : (
-                  <span className="text-[var(--accent-olive)]">Safe defaults</span>
+                  <span className="text-[var(--accent-olive)]">Defaults</span>
                 )}
               </span>
             </summary>
@@ -302,7 +275,7 @@ export function BuildInspector({
                     htmlFor={presetIdInputId}
                     className="block text-xs font-medium text-[var(--text-primary)]"
                   >
-                    Manual Preset MongoId (<code translate="no">_id</code>)
+                    Preset ID
                   </label>
                   <button
                     type="button"
@@ -310,13 +283,12 @@ export function BuildInspector({
                     className="btn-press inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
                   >
                     <RefreshIcon className="h-3.5 w-3.5" />
-                    Regenerate This Build’s IDs
+                    New IDs
                   </button>
                 </div>
 
                 <p id={presetIdHintId} className="text-xs text-[var(--text-muted)]">
-                  24-character hex ID for this preset. Regenerating here refreshes only this build’s
-                  preset and attachment IDs.
+                  24-character hex ID. Generating new IDs here only affects this build.
                 </p>
 
                 <input
@@ -370,11 +342,11 @@ export function BuildInspector({
                     className="min-w-0 flex-1 cursor-pointer text-xs leading-relaxed"
                   >
                     <span className="block font-medium text-[var(--text-primary)]">
-                      Set <code translate="no">_encyclopedia</code> (default handbook preset)
+                      Set as default preset (<code translate="no">_encyclopedia</code>)
                     </span>
                     <span className="text-[var(--text-secondary)]">
-                      Keep off for vanilla weapons. Only enable for brand-new custom weapon
-                      templates that do not already have a default preset.
+                      Leave off for vanilla guns. Only turn this on for a brand-new modded gun
+                      that doesn’t have a default preset yet.
                     </span>
                   </label>
                 </div>
@@ -386,17 +358,15 @@ export function BuildInspector({
                   >
                     <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" />
                     <div>
-                      <p className="font-semibold">
-                        SPT server crash warning (<code translate="no">PresetHelper</code>)
-                      </p>
+                      <p className="font-semibold">Heads up: this can crash SPT on startup</p>
                       <p className="mt-0.5 text-[var(--text-primary)]">
-                        SPT’s <code translate="no">GetDefaultPresetsByTplKey()</code> crashes on
-                        startup if two presets for the same base weapon template (
-                        <code translate="no">{build.baseWeaponTpl}</code>) both define{' '}
-                        <code translate="no">_encyclopedia</code>.
+                        If two presets for the same gun (
+                        <code translate="no">{build.baseWeaponTpl}</code>) both set{' '}
+                        <code translate="no">_encyclopedia</code>, SPT’s{' '}
+                        <code translate="no">PresetHelper</code> will crash on load.
                         {hasEncyclopediaConflict
-                          ? ' Two or more selected presets in this export already share this base weapon.'
-                          : ' Vanilla weapons already ship with a default preset.'}
+                          ? ' You already have more than one preset for this gun with _encyclopedia turned on.'
+                          : ' Vanilla guns already have a default preset.'}
                       </p>
                     </div>
                   </div>
