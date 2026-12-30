@@ -10,6 +10,7 @@ import {
   ClipboardIcon,
   CodeIcon,
   CrosshairMarkIcon,
+  FileCodeIcon,
   LayersIcon,
   RefreshIcon,
   UploadIcon,
@@ -141,6 +142,10 @@ export function App() {
   const moreButtonRef = useRef<HTMLButtonElement | null>(null);
   const mobileNavRef = useRef<HTMLElement | null>(null);
   const mobileScrollAnchorRef = useRef<HTMLDivElement | null>(null);
+  const pickerHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const inspectorHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const outputHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const restoreMoreFocusAfterPasteRef = useRef(false);
   const mergeBatchRef = useRef(0);
   const depsCopyTimerRef = useRef<number | null>(null);
   const filterInputId = useId();
@@ -171,7 +176,8 @@ export function App() {
     function handleFocusOut(event: FocusEvent) {
       if (
         moreMenuRef.current !== null &&
-        !(event.relatedTarget instanceof Node && moreMenuRef.current.contains(event.relatedTarget))
+        event.relatedTarget instanceof Node &&
+        !moreMenuRef.current.contains(event.relatedTarget)
       ) {
         setMoreMenuOpen(false);
       }
@@ -675,7 +681,10 @@ export function App() {
       );
     }
     if (exportFormat === 'assort') {
-      return assortErrorKeys.has(activeBuild.sourceKey);
+      return (
+        assortOverrides[activeBuild.sourceKey] !== undefined &&
+        assortErrorKeys.has(activeBuild.sourceKey)
+      );
     }
     if (exportFormat === 'quest-rewards') {
       return questRewardErrorKeys.has(activeBuild.sourceKey);
@@ -687,6 +696,7 @@ export function App() {
     exportFormat,
     duplicatePresetIds,
     conflictWeaponTpls,
+    assortOverrides,
     assortErrorKeys,
     questRewardErrorKeys,
     weaponBuildErrorKeys,
@@ -732,15 +742,31 @@ export function App() {
     );
   }
 
-  function selectMobileSection(next: MobileSection) {
+  function selectMobileSection(next: MobileSection, focusHeading = false) {
     setMobileSection(next);
+    const isMobileLayout =
+      mobileNavRef.current !== null && mobileNavRef.current.offsetParent !== null;
+    if (!isMobileLayout) {
+      return;
+    }
+
     if (
-      mobileNavRef.current !== null &&
-      mobileNavRef.current.offsetParent !== null &&
       mobileScrollAnchorRef.current !== null &&
       mobileScrollAnchorRef.current.getBoundingClientRect().top < 0
     ) {
       mobileScrollAnchorRef.current.scrollIntoView({ block: 'start' });
+    }
+
+    if (focusHeading) {
+      const targetHeadingRef =
+        next === 'builds'
+          ? pickerHeadingRef
+          : next === 'customize'
+            ? inspectorHeadingRef
+            : outputHeadingRef;
+      window.requestAnimationFrame(() => {
+        targetHeadingRef.current?.focus({ preventScroll: true });
+      });
     }
   }
 
@@ -799,7 +825,7 @@ export function App() {
           type="button"
           onClick={() => {
             setActiveBuildKey(build.sourceKey);
-            selectMobileSection('customize');
+            selectMobileSection('customize', true);
           }}
           aria-current={isActive ? 'true' : undefined}
           className="flex min-h-[44px] min-w-0 flex-1 items-center justify-between gap-2 rounded px-2 py-1.5 text-left"
@@ -988,6 +1014,7 @@ export function App() {
                       type="button"
                       onClick={() => {
                         setMoreMenuOpen(false);
+                        moreButtonRef.current?.focus();
                         mergeFileInputRef.current?.click();
                       }}
                       className="flex min-h-[38px] w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
@@ -998,6 +1025,7 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => {
+                        restoreMoreFocusAfterPasteRef.current = true;
                         setMoreMenuOpen(false);
                         setPasteOpen(true);
                       }}
@@ -1010,13 +1038,17 @@ export function App() {
                       type="button"
                       onClick={() => {
                         setMoreMenuOpen(false);
+                        moreButtonRef.current?.focus();
                         localeInputRef.current?.click();
                       }}
                       className="flex min-h-[38px] w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                     >
-                      <span>
-                        {modLocale !== null ? 'Replace' : 'Load'} mod{' '}
-                        <span translate="no">en.json</span>…
+                      <span className="inline-flex items-center gap-2.5">
+                        <FileCodeIcon className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                        <span>
+                          {modLocale !== null ? 'Replace' : 'Load'} mod{' '}
+                          <span translate="no">en.json</span>…
+                        </span>
                       </span>
                       {modLocale !== null ? (
                         <span
@@ -1029,6 +1061,7 @@ export function App() {
                       type="button"
                       onClick={() => {
                         setMoreMenuOpen(false);
+                        moreButtonRef.current?.focus();
                         regenerateAllIds();
                       }}
                       className="flex min-h-[38px] w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
@@ -1260,15 +1293,15 @@ export function App() {
                 onClick={() => {
                   selectMobileSection('builds');
                 }}
-                className={`btn-press flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-medium whitespace-nowrap ${
+                className={`btn-press flex min-h-[40px] min-w-0 items-center justify-center gap-1 overflow-hidden rounded-lg px-1.5 text-xs font-medium whitespace-nowrap ${
                   mobileSection === 'builds'
                     ? 'bg-[var(--accent-amber)] font-semibold text-[var(--accent-amber-ink)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <span>1. Builds</span>
+                <span className="truncate">1. Builds</span>
                 <span
-                  className={`tabular-nums text-[11px] ${
+                  className={`shrink-0 tabular-nums text-[11px] ${
                     mobileSection === 'builds'
                       ? 'text-[var(--accent-amber-ink)]/80'
                       : 'text-[var(--text-muted)]'
@@ -1284,13 +1317,13 @@ export function App() {
                 onClick={() => {
                   selectMobileSection('customize');
                 }}
-                className={`btn-press flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-medium whitespace-nowrap ${
+                className={`btn-press flex min-h-[40px] min-w-0 items-center justify-center gap-1 overflow-hidden rounded-lg px-1.5 text-xs font-medium whitespace-nowrap ${
                   mobileSection === 'customize'
                     ? 'bg-[var(--accent-amber)] font-semibold text-[var(--accent-amber-ink)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <span>2. Customize</span>
+                <span className="truncate">2. Customize</span>
                 {activeBuildHasIssue ? (
                   <>
                     <span
@@ -1312,13 +1345,13 @@ export function App() {
                 onClick={() => {
                   selectMobileSection('export');
                 }}
-                className={`btn-press flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-medium whitespace-nowrap ${
+                className={`btn-press flex min-h-[40px] min-w-0 items-center justify-center gap-1 overflow-hidden rounded-lg px-1.5 text-xs font-medium whitespace-nowrap ${
                   mobileSection === 'export'
                     ? 'bg-[var(--accent-amber)] font-semibold text-[var(--accent-amber-ink)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <span>3. Export</span>
+                <span className="truncate">3. Export</span>
                 {exportHasErrors ? (
                   <>
                     <span
@@ -1348,8 +1381,10 @@ export function App() {
                       <LayersIcon className="h-4 w-4 text-[var(--accent-amber)]" />
                       <div className="min-w-0">
                         <h2
+                          ref={pickerHeadingRef}
                           id="picker-heading"
-                          className="text-sm font-semibold tracking-[-0.01em] text-[var(--text-primary)]"
+                          tabIndex={-1}
+                          className="rounded text-sm font-semibold tracking-[-0.01em] text-[var(--text-primary)]"
                         >
                           1. Pick builds
                         </h2>
@@ -1622,7 +1657,7 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => {
-                        selectMobileSection('export');
+                        selectMobileSection('export', true);
                       }}
                       className="btn-press flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md bg-[var(--accent-amber)] px-4 py-2 text-xs font-semibold text-[var(--accent-amber-ink)] hover:bg-[var(--accent-amber-hover)]"
                     >
@@ -1649,8 +1684,9 @@ export function App() {
                         activeConfig.presetId.trim().toLowerCase(),
                       )}
                       hasEncyclopediaConflict={conflictWeaponTpls.has(activeBuild.baseWeaponTpl)}
+                      headingRef={inspectorHeadingRef}
                       onBackToBuilds={() => {
-                        selectMobileSection('builds');
+                        selectMobileSection('builds', true);
                       }}
                       onChange={(patch) => {
                         updateConfig(activeBuild.sourceKey, patch);
@@ -1679,6 +1715,7 @@ export function App() {
                 }`}
               >
                 <ExportPreview
+                  headingRef={outputHeadingRef}
                   exportFormat={exportFormat}
                   baseFilename={baseFilename}
                   onBaseFilenameChange={setBaseFilename}
@@ -1715,14 +1752,50 @@ export function App() {
       </main>
 
       <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-3 text-xs text-[var(--text-secondary)] sm:px-6">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
-          <span>
-            Everything runs in your browser — your files are never uploaded.
-          </span>
-          <span className="tabular-nums text-[var(--text-muted)]">
-            SPT 3.11 / 4.x / 5.0 &amp; WTT-CommonLib · {bundledCount.toLocaleString('en-US')} item
-            names built in
-          </span>
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>Everything runs in your browser — your files are never uploaded.</span>
+            <span aria-hidden="true" className="hidden text-[var(--border-strong)] sm:inline">
+              ·
+            </span>
+            <span className="tabular-nums text-[var(--text-muted)]">
+              SPT 3.11 / 4.x / 5.0 &amp; WTT-CommonLib · {bundledCount.toLocaleString('en-US')} item
+              names built in
+            </span>
+          </div>
+
+          <nav aria-label="Project links" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <a
+              href="https://terribleturtles.dev"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+            >
+              terribleturtles.dev
+            </a>
+            <span aria-hidden="true" className="text-[var(--border-strong)]">
+              ·
+            </span>
+            <a
+              href="https://github.com/TerribleTurtle/spt-preset-exporter"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+            >
+              GitHub
+            </a>
+            <span aria-hidden="true" className="text-[var(--border-strong)]">
+              ·
+            </span>
+            <a
+              href="https://ko-fi.com/terribleturtles"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+            >
+              Ko-fi
+            </a>
+          </nav>
         </div>
       </footer>
 
@@ -1731,6 +1804,12 @@ export function App() {
         hasActiveSession={session !== null}
         onClose={() => {
           setPasteOpen(false);
+          if (restoreMoreFocusAfterPasteRef.current) {
+            restoreMoreFocusAfterPasteRef.current = false;
+            window.requestAnimationFrame(() => {
+              moreButtonRef.current?.focus();
+            });
+          }
         }}
         onImport={(rawJson) => loadJsonText(rawJson, 'pasted JSON', false)}
         onMerge={(rawJson) => mergeJsonText(rawJson, 'pasted JSON', false)}

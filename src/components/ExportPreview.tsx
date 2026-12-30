@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   isValidTraderKey,
   isWttTraderAlias,
@@ -40,6 +40,7 @@ import {
 export type ExportTabId = 'presets' | 'locales';
 
 interface ExportPreviewProps {
+  readonly headingRef?: RefObject<HTMLHeadingElement | null>;
   readonly exportFormat: ExportFormat;
   readonly baseFilename: string;
   readonly onBaseFilenameChange: (name: string) => void;
@@ -103,6 +104,7 @@ function parseNonNegativeIntDraft(raw: string): number {
 const CUSTOM_TRADER_SELECT_VALUE = '__custom__';
 
 export function ExportPreview({
+  headingRef,
   exportFormat,
   baseFilename,
   onBaseFilenameChange,
@@ -135,6 +137,16 @@ export function ExportPreview({
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [bundleOptionsOpen, setBundleOptionsOpen] = useState(false);
+  const assortDefaultsInvalid =
+    !Number.isFinite(assortOptions.defaults.price) ||
+    assortOptions.defaults.price <= 0 ||
+    (!assortOptions.defaults.unlimitedCount &&
+      (!Number.isInteger(assortOptions.defaults.stockCount) ||
+        assortOptions.defaults.stockCount < 1)) ||
+    (assortOptions.defaults.buyRestrictionMax !== undefined &&
+      (!Number.isInteger(assortOptions.defaults.buyRestrictionMax) ||
+        assortOptions.defaults.buyRestrictionMax < 1));
+  const [defaultPricingOpen, setDefaultPricingOpen] = useState(assortDefaultsInvalid);
   const [startIndexDraft, setStartIndexDraft] = useState(() =>
     Number.isSafeInteger(questRewardOptions.startIndex) ? String(questRewardOptions.startIndex) : '',
   );
@@ -496,6 +508,12 @@ export function ExportPreview({
     }
   }, [bundleBlockingError]);
 
+  useEffect(() => {
+    if (assortDefaultsInvalid) {
+      setDefaultPricingOpen(true);
+    }
+  }, [assortDefaultsInvalid]);
+
   const copyButtonLabel =
     copiedKey === activeCopyKey && copyStatus === 'copied' ? (
       <>
@@ -528,8 +546,10 @@ export function ExportPreview({
           <FileCodeIcon className="h-4 w-4 text-[var(--accent-amber)]" />
           <div className="min-w-0">
             <h2
+              ref={headingRef}
               id="output-heading"
-              className="text-sm font-semibold tracking-[-0.01em] text-[var(--text-primary)]"
+              tabIndex={-1}
+              className="rounded text-sm font-semibold tracking-[-0.01em] text-[var(--text-primary)]"
             >
               3. Export
             </h2>
@@ -689,15 +709,31 @@ export function ExportPreview({
             </div>
           ) : null}
 
-          <details className="workbench-disclosure rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+          <details
+            open={defaultPricingOpen}
+            onToggle={(e) => {
+              setDefaultPricingOpen(e.currentTarget.open);
+            }}
+            className={`workbench-disclosure rounded-lg border ${
+              assortDefaultsInvalid
+                ? 'border-[var(--danger-border)] bg-[var(--danger-bg)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]'
+            }`}
+          >
             <summary className="flex min-h-[40px] cursor-pointer list-none items-center justify-between gap-2 px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] select-none hover:bg-[var(--bg-hover)]">
               <span className="inline-flex items-center gap-2">
                 <ChevronRightIcon className="disclosure-chevron h-3.5 w-3.5 text-[var(--text-muted)]" />
                 <span>Default pricing (all guns)</span>
               </span>
-              <span className="tabular-nums text-[var(--text-secondary)]">
-                {formatAssortOfferSummary(assortOptions.defaults)}
-              </span>
+              {assortDefaultsInvalid ? (
+                <span className="rounded-full border border-[var(--danger-border)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-[var(--danger-text)]">
+                  Check pricing
+                </span>
+              ) : (
+                <span className="tabular-nums text-[var(--text-secondary)]">
+                  {formatAssortOfferSummary(assortOptions.defaults)}
+                </span>
+              )}
             </summary>
             <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3">
               <AssortSettingsFields
@@ -1037,9 +1073,20 @@ export function ExportPreview({
               </button>
             </>
           ) : (
-            <span className="text-xs text-[var(--text-secondary)]">
+            <span
+              className={`text-xs ${
+                canDownloadZip &&
+                (conversion.encyclopediaConflicts.length > 0 || conversion.errors.length > 0)
+                  ? 'text-[var(--danger-text)]'
+                  : 'text-[var(--text-secondary)]'
+              }`}
+            >
               {canDownloadZip
-                ? `Ready-to-drop WTT pack (${bundleEntries.length} ${bundleEntries.length === 1 ? 'file' : 'files'})`
+                ? conversion.encyclopediaConflicts.length > 0
+                  ? 'Fix the _encyclopedia conflict above before installing this .zip.'
+                  : conversion.errors.length > 0
+                    ? `Partial pack (${bundleEntries.length} ${bundleEntries.length === 1 ? 'file' : 'files'}) — fix preset ID errors above to include every selected build.`
+                    : `Ready-to-drop WTT pack (${bundleEntries.length} ${bundleEntries.length === 1 ? 'file' : 'files'})`
                 : bundleBlockingError !== null
                   ? 'Fix the bundle error above to download the .zip.'
                   : conversion.errors.length > 0
@@ -1247,7 +1294,7 @@ export function ExportPreview({
             <button
               type="button"
               disabled={!hasOutput}
-              aria-label={`Download ${activeFilename}`}
+              title={`Download ${activeFilename}`}
               onClick={handleDownloadJson}
               className="btn-press inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-45"
             >

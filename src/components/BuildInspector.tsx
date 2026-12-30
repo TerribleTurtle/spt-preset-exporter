@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { type RefObject, useEffect, useId, useMemo, useState } from 'react';
 import { buildAttachmentTree } from '../core/buildTree';
 import {
   LOYALTY_LEVELS,
@@ -375,6 +375,7 @@ interface BuildInspectorProps {
   readonly onAssortOverrideChange: (override: AssortItemOverride | undefined) => void;
   readonly onRegenerateBuildIds: () => void;
   readonly onBackToBuilds?: () => void;
+  readonly headingRef?: RefObject<HTMLHeadingElement | null>;
 }
 
 export function BuildInspector({
@@ -390,6 +391,7 @@ export function BuildInspector({
   onAssortOverrideChange,
   onRegenerateBuildIds,
   onBackToBuilds,
+  headingRef,
 }: BuildInspectorProps) {
   const nameInputId = useId();
   const presetIdInputId = useId();
@@ -469,8 +471,10 @@ export function BuildInspector({
           <SlidersIcon className="h-4 w-4 text-[var(--accent-amber)]" />
           <div className="min-w-0">
             <h2
+              ref={headingRef}
               id="inspector-heading"
-              className="text-sm font-semibold tracking-[-0.01em] text-[var(--text-primary)]"
+              tabIndex={-1}
+              className="rounded text-sm font-semibold tracking-[-0.01em] text-[var(--text-primary)]"
             >
               2. Customize build
             </h2>
@@ -502,7 +506,6 @@ export function BuildInspector({
 
         <button
           type="button"
-          aria-pressed={config.selected}
           title={config.selected ? 'Included in export (click to skip)' : 'Skipped (click to include)'}
           onClick={() => {
             onChange({ selected: !config.selected });
