@@ -502,6 +502,8 @@ export function BuildInspector({
 
         <button
           type="button"
+          aria-pressed={config.selected}
+          title={config.selected ? 'Included in export (click to skip)' : 'Skipped (click to include)'}
           onClick={() => {
             onChange({ selected: !config.selected });
           }}
@@ -527,20 +529,9 @@ export function BuildInspector({
 
       <div className="space-y-4 p-4 sm:p-5">
         {!config.selected ? (
-          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3.5 py-2.5 text-xs">
-            <span className="text-[var(--warning-text)]">
-              Skipped for now — your edits are saved, but this build won’t export.
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                onChange({ selected: true });
-              }}
-              className="btn-press inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-md bg-[var(--accent-amber)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-amber-ink)] hover:bg-[var(--accent-amber-hover)]"
-            >
-              Include
-            </button>
-          </div>
+          <p className="m-0 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3.5 py-2 text-xs text-[var(--warning-text)]">
+            Skipped for now — your edits are saved, but this build won’t export until included.
+          </p>
         ) : null}
 
         {exportFormat === 'assort' ? (

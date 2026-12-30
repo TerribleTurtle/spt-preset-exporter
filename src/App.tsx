@@ -139,6 +139,8 @@ export function App() {
   const selectAllRef = useRef<HTMLInputElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const moreButtonRef = useRef<HTMLButtonElement | null>(null);
+  const mobileNavRef = useRef<HTMLElement | null>(null);
+  const mobileScrollAnchorRef = useRef<HTMLDivElement | null>(null);
   const mergeBatchRef = useRef(0);
   const depsCopyTimerRef = useRef<number | null>(null);
   const filterInputId = useId();
@@ -730,6 +732,18 @@ export function App() {
     );
   }
 
+  function selectMobileSection(next: MobileSection) {
+    setMobileSection(next);
+    if (
+      mobileNavRef.current !== null &&
+      mobileNavRef.current.offsetParent !== null &&
+      mobileScrollAnchorRef.current !== null &&
+      mobileScrollAnchorRef.current.getBoundingClientRect().top < 0
+    ) {
+      mobileScrollAnchorRef.current.scrollIntoView({ block: 'start' });
+    }
+  }
+
   function renderBuildRow(build: ParsedWeaponBuild) {
     const cfg = configByKey.get(build.sourceKey);
     if (cfg === undefined) return null;
@@ -785,7 +799,7 @@ export function App() {
           type="button"
           onClick={() => {
             setActiveBuildKey(build.sourceKey);
-            setMobileSection('customize');
+            selectMobileSection('customize');
           }}
           aria-current={isActive ? 'true' : undefined}
           className="flex min-h-[44px] min-w-0 flex-1 items-center justify-between gap-2 rounded px-2 py-1.5 text-left"
@@ -1185,10 +1199,10 @@ export function App() {
           <div className="flex flex-1 flex-col gap-4">
             <section
               aria-label="Output format"
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-3"
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-2.5 sm:px-4 sm:py-3"
             >
-              <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+              <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
                   <span className="shrink-0 text-xs font-semibold tracking-wide text-[var(--text-muted)] uppercase">
                     Export as
                   </span>
@@ -1202,7 +1216,7 @@ export function App() {
                           <label
                             key={opt.id}
                             htmlFor={radioId}
-                            className={`flex min-h-[36px] cursor-pointer items-center justify-center rounded-md border px-3 py-1.5 text-center text-xs font-medium whitespace-nowrap transition-colors ${
+                            className={`flex min-h-[36px] cursor-pointer items-center justify-center rounded-md border px-2.5 py-1.5 text-center text-xs font-medium whitespace-nowrap transition-colors sm:px-3 ${
                               checked
                                 ? 'border-[var(--accent-amber)] bg-[var(--accent-amber-bg)] text-[var(--accent-amber)]'
                                 : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
@@ -1227,13 +1241,16 @@ export function App() {
                   </fieldset>
                 </div>
 
-                <p className="m-0 text-xs text-[var(--text-secondary)]">
+                <p className="m-0 text-xs leading-snug text-[var(--text-secondary)]">
                   {EXPORT_FORMAT_HINTS[exportFormat]}
                 </p>
               </div>
             </section>
 
+            <div ref={mobileScrollAnchorRef} className="-mb-4 scroll-mt-2 lg:hidden" />
+
             <nav
+              ref={mobileNavRef}
               aria-label="Workbench sections"
               className="sticky top-2 z-20 grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-panel-header)] p-1 shadow-md lg:hidden"
             >
@@ -1241,9 +1258,9 @@ export function App() {
                 type="button"
                 aria-current={mobileSection === 'builds' ? 'step' : undefined}
                 onClick={() => {
-                  setMobileSection('builds');
+                  selectMobileSection('builds');
                 }}
-                className={`btn-press flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium ${
+                className={`btn-press flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-medium whitespace-nowrap ${
                   mobileSection === 'builds'
                     ? 'bg-[var(--accent-amber)] font-semibold text-[var(--accent-amber-ink)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -1265,9 +1282,9 @@ export function App() {
                 type="button"
                 aria-current={mobileSection === 'customize' ? 'step' : undefined}
                 onClick={() => {
-                  setMobileSection('customize');
+                  selectMobileSection('customize');
                 }}
-                className={`btn-press flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium ${
+                className={`btn-press flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-medium whitespace-nowrap ${
                   mobileSection === 'customize'
                     ? 'bg-[var(--accent-amber)] font-semibold text-[var(--accent-amber-ink)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -1278,7 +1295,7 @@ export function App() {
                   <>
                     <span
                       aria-hidden="true"
-                      className={`h-2 w-2 rounded-full ${
+                      className={`h-2 w-2 shrink-0 rounded-full ${
                         mobileSection === 'customize'
                           ? 'bg-[var(--accent-amber-ink)]'
                           : 'bg-[var(--danger-text)]'
@@ -1293,9 +1310,9 @@ export function App() {
                 type="button"
                 aria-current={mobileSection === 'export' ? 'step' : undefined}
                 onClick={() => {
-                  setMobileSection('export');
+                  selectMobileSection('export');
                 }}
-                className={`btn-press flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium ${
+                className={`btn-press flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-medium whitespace-nowrap ${
                   mobileSection === 'export'
                     ? 'bg-[var(--accent-amber)] font-semibold text-[var(--accent-amber-ink)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -1306,7 +1323,7 @@ export function App() {
                   <>
                     <span
                       aria-hidden="true"
-                      className={`h-2 w-2 rounded-full ${
+                      className={`h-2 w-2 shrink-0 rounded-full ${
                         mobileSection === 'export'
                           ? 'bg-[var(--accent-amber-ink)]'
                           : 'bg-[var(--danger-text)]'
@@ -1605,7 +1622,7 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => {
-                        setMobileSection('export');
+                        selectMobileSection('export');
                       }}
                       className="btn-press flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md bg-[var(--accent-amber)] px-4 py-2 text-xs font-semibold text-[var(--accent-amber-ink)] hover:bg-[var(--accent-amber-hover)]"
                     >
@@ -1633,7 +1650,7 @@ export function App() {
                       )}
                       hasEncyclopediaConflict={conflictWeaponTpls.has(activeBuild.baseWeaponTpl)}
                       onBackToBuilds={() => {
-                        setMobileSection('builds');
+                        selectMobileSection('builds');
                       }}
                       onChange={(patch) => {
                         updateConfig(activeBuild.sourceKey, patch);

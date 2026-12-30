@@ -1233,7 +1233,7 @@ export function ExportPreview({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 py-1">
+          <div className="flex items-center gap-1.5 px-2 pb-1.5 sm:px-0 sm:py-1">
             <button
               type="button"
               disabled={!hasOutput}
@@ -1247,11 +1247,14 @@ export function ExportPreview({
             <button
               type="button"
               disabled={!hasOutput}
+              aria-label={`Download ${activeFilename}`}
               onClick={handleDownloadJson}
               className="btn-press inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-45"
             >
               <DownloadIcon className="h-3.5 w-3.5" />
-              <span translate="no">{activeTab === 'locales' ? 'en.json' : '.json'}</span>
+              <span>
+                Download <span translate="no">{activeTab === 'locales' ? 'en.json' : '.json'}</span>
+              </span>
             </button>
           </div>
         </div>
