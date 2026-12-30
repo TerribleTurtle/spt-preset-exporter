@@ -52,6 +52,10 @@ npx wrangler deploy
 
 GitHub Actions (`.github/workflows/ci.yml` and `.github/workflows/deploy.yml`) runs typecheck, lint, tests, audit, build, and CSP asset checks on every push/PR, and deploys automatically on `main` when `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets are set.
 
+## Roadmap
+
+Planned work is tracked in [BACKLOG.md](BACKLOG.md) — next up are Trader Assort export (`db/CustomAssortSchemes/*.json` and raw `assort.json`) and extracting weapons directly from PMC stash and equipped slots (with default-on ammo stripping).
+
 ## How this is built
 
 AI writes the code; I handle the design, testing, and maintenance.
