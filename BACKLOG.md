@@ -19,6 +19,7 @@ Feature roadmap, schema notes, and shipped milestones for **SPT Preset Exporter*
 
 ## Shipped Recently
 
+- **Browser-Level UI & End-to-End Regression Suite (Playwright Chromium):** Added a 17-test Playwright suite (`e2e/*.spec.ts`) serving the production `dist/` bundle with live `public/_headers` CSP enforcement (`e2e/static-server.mjs`), covering desktop (`1280×800`) and mobile (`320px`/`390px`) layouts, file/paste/drag-drop/merge intake, picker groups & mod `en.json` overlay, all 4 export formats, WTT `.zip` download integrity via shared `tests/helpers/parseStoreZip.ts`, `_encyclopedia` crash guards, keyboard/focus restoration, and zero-network / `connect-src 'none'` verification, wired into `.github/workflows/ci.yml`.
 - **Streamlined 3-Step Workbench, Mobile Navigation & Accessibility Polish:** Added a top-level **Export as** format bar, consolidated header utilities into a **More** popover, built a sticky 3-section mobile switcher (`1. Builds`, `2. Customize`, `3. Export`) with scroll reset and heading focus restoration, hardened error-state messaging (`.zip` conflict/partial-pack warnings, auto-opening invalid default assort pricing, override-scoped mobile error dots), fixed toggle `aria-pressed` and popover `focusout` bugs, and added footer links (`terribleturtles.dev`, GitHub, Ko-fi).
 - **One-Click WTT Mod Bundle (`.zip`) & Custom Filename:** Added a sanitized editable filename control across formats and a zero-dependency store-only CRC32 browser ZIP builder (`src/core/zipBuilder.ts`) packaging exact WTT-CommonLib `db/` paths (`db/CustomWeaponPresets/<name>.json`, `db/CustomLocales/en.json` when needed, and `db/CustomAssortSchemes/<name>.json` when Assort is active or opted-in).
 - **Standalone `weaponBuilds` JSON Export:** Exports selected builds as clean `{ Id, Name, Root, Items }` JSON (single object with optional array wrapper toggle, or array for multiple builds; fresh 24-hex IDs, stripped stash/ammo metadata, and strictly omitting obsolete pre-3.7 `"type": "weapon"`).
@@ -31,7 +32,7 @@ Feature roadmap, schema notes, and shipped milestones for **SPT Preset Exporter*
 
 ## Backlog
 
-- **UI & End-to-End Regression Test Coverage:** Evaluate React component tests (Vitest + Testing Library) vs. Playwright browser tests (desktop + mobile viewports, file/paste/merge flows, all 4 export formats, WTT `.zip` download integrity, `_encyclopedia` crash guard, keyboard/focus accessibility, and zero-network CSP enforcement) to verify every documented feature stays regression-free.
+- _No open items right now — new requests and SPT/WTT schema updates will be tracked here as they come up._
 
 ---
 

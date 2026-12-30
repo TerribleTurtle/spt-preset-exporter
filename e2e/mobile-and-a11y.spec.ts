@@ -112,21 +112,36 @@ test.describe('Responsive mobile layout, accessibility, focus restoration, and C
 
     await expect(buildsTab).toHaveAttribute('aria-current', 'step');
 
-    // Scroll down far enough so mobileScrollAnchorRef is above viewport top
-    const scrolledY = await page.evaluate(() => {
-      window.scrollTo(0, document.documentElement.scrollHeight);
-      return window.scrollY;
-    });
-    expect(scrolledY).toBeGreaterThan(100);
-
-    // Click build row -> switches to 2. Customize, resets scroll, focuses #inspector-heading
+    // Scroll down so the bottom-most stash build is already inside the viewport (no Playwright pre-click scroll)
     const picker = page.locator('section[aria-labelledby="picker-heading"]');
-    await picker.getByRole('button', { name: /AK-74N Folded Custom/u }).click();
+    const lastBuildButton = picker.locator('ul button').last();
+    await lastBuildButton.scrollIntoViewIfNeeded();
+    const preClickState = await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      const navRect = document
+        .querySelector('nav[aria-label="Workbench sections"]')
+        ?.getBoundingClientRect();
+      return {
+        scrollY: window.scrollY,
+        navTop: navRect?.top ?? -1,
+      };
+    });
+    expect(preClickState.scrollY).toBeGreaterThan(100);
+
+    const lastButtonBox = await lastBuildButton.boundingBox();
+    expect(lastButtonBox).not.toBeNull();
+    if (lastButtonBox !== null) {
+      expect(lastButtonBox.y).toBeGreaterThanOrEqual(0);
+      expect(lastButtonBox.y + lastButtonBox.height).toBeLessThanOrEqual(568);
+    }
+
+    // Click already-visible build row -> switches to 2. Customize, resets scroll via scrollIntoView, focuses #inspector-heading
+    await lastBuildButton.click();
 
     await expect(customizeTab).toHaveAttribute('aria-current', 'step');
     await expect(page.locator('#inspector-heading')).toBeFocused();
     const afterSwitchY = await page.evaluate(() => window.scrollY);
-    expect(afterSwitchY).toBeLessThan(scrolledY);
+    expect(afterSwitchY).toBeLessThan(preClickState.scrollY);
 
     // All builds -> 1. Builds + #picker-heading focus
     await page.getByRole('button', { name: 'All builds' }).click();
@@ -376,6 +391,7 @@ test.describe('Responsive mobile layout, accessibility, focus restoration, and C
 
     test('rejects outbound fetch and fires securitypolicyviolation with connect-src', async ({
       page,
+      cspViolations,
     }) => {
       await page.goto('/');
 
@@ -405,6 +421,10 @@ test.describe('Responsive mobile layout, accessibility, focus restoration, and C
 
       expect(result.rejected).toBe(true);
       expect(result.violations.some((v) => v.effectiveDirective === 'connect-src')).toBe(true);
+      // Verify the shared fixture's exposeFunction bridge also captured the violation
+      await expect
+        .poll(() => cspViolations.some((v) => v.effectiveDirective === 'connect-src'))
+        .toBe(true);
     });
   });
 });

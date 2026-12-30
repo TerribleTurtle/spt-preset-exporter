@@ -8,7 +8,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const DIST_DIR = path.resolve(REPO_ROOT, 'dist');
 const HEADERS_PATH = path.resolve(REPO_ROOT, 'public', '_headers');
 const HOST = '127.0.0.1';
-const PORT = Number(process.env.E2E_PORT ?? '4179');
+const PORT = 4179;
 
 const MIME_TYPES = Object.freeze({
   '.html': 'text/html; charset=utf-8',
@@ -142,7 +142,13 @@ const server = http.createServer((req, res) => {
       ...securityHeaders,
       'Content-Type': 'text/plain; charset=utf-8',
     });
-    res.end(resolved.status === 404 ? 'Not Found' : 'Forbidden');
+    const statusMessage =
+      resolved.status === 404
+        ? 'Not Found'
+        : resolved.status === 400
+          ? 'Bad Request'
+          : 'Forbidden';
+    res.end(statusMessage);
     return;
   }
 

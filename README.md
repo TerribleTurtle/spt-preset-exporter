@@ -29,8 +29,16 @@ npm run dev
 
 ### Verification
 
+Install the Playwright Chromium browser once before running browser E2E tests locally:
+
 ```powershell
-npm run typecheck && npm run lint && npm test -- --run && npm run build
+npx playwright install chromium
+```
+
+Run the full check suite (typecheck, lint, unit tests, production build, and headless Chromium E2E against `dist/` with `public/_headers`):
+
+```powershell
+npm run typecheck && npm run lint && npm test -- --run && npm run build && npm run test:e2e
 ```
 
 ### Refreshing offline item names & weapon templates
@@ -53,7 +61,7 @@ npx wrangler deploy --dry-run
 npx wrangler deploy
 ```
 
-GitHub Actions (`.github/workflows/ci.yml` and `.github/workflows/deploy.yml`) runs typecheck, lint, tests, audit, build, and CSP asset checks on every push/PR, and deploys automatically on `main` when `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets are set.
+GitHub Actions (`.github/workflows/ci.yml` and `.github/workflows/deploy.yml`) runs typecheck, lint, unit tests, audit, build, CSP asset checks, and headless Chromium E2E tests on every push/PR, and deploys automatically on `main` when `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets are set.
 
 ## Roadmap
 

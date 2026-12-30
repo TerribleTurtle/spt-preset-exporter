@@ -144,7 +144,7 @@ test.describe('All 4 export formats and WTT .zip bundle integrity', () => {
     );
     expect(validCustomTrader in customTraderAssort).toBe(true);
 
-    // Default pricing invalid price shows Check pricing badge and alert
+    // Default pricing invalid price shows Check pricing badge and auto-opens disclosure on remount
     const defaultPricingDetails = output.locator('details', {
       hasText: 'Default pricing (all guns)',
     });
@@ -153,9 +153,20 @@ test.describe('All 4 export formats and WTT .zip bundle integrity', () => {
     await defaultPriceInput.fill('0');
     await expect(defaultPricingDetails.locator('summary')).toContainText('Check pricing');
     await expect(defaultPricingDetails.getByRole('alert')).toContainText('Enter a positive number.');
-    await expect(defaultPricingDetails).toHaveAttribute('open');
 
-    await defaultPriceInput.fill('125000');
+    // Collapse disclosure, close & reload sample so ExportPreview remounts with invalid defaults -> auto-opens
+    await defaultPricingDetails.locator('summary').click();
+    await expect(defaultPricingDetails).not.toHaveAttribute('open');
+    await expect(defaultPricingDetails.locator('summary')).toContainText('Check pricing');
+
+    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('button', { name: 'Close file' }).click();
+    await page.getByRole('button', { name: 'Try a sample' }).click();
+
+    await expect(defaultPricingDetails).toHaveAttribute('open');
+    await expect(defaultPricingDetails.getByRole('alert')).toContainText('Enter a positive number.');
+
+    await defaultPricingDetails.getByLabel(/Price \(RUB\)/u).fill('125000');
     await expect(defaultPricingDetails.locator('summary')).toContainText('125,000 RUB');
 
     // Per-build Customize / Reset to defaults + Custom offer badge

@@ -6,8 +6,9 @@ export interface CspViolationRecord {
   readonly violatedDirective: string;
 }
 
-interface StrictTestOptions {
+interface StrictTestFixtures {
   readonly allowCspViolationTest: boolean;
+  readonly cspViolations: CspViolationRecord[];
 }
 
 const ALLOWED_ORIGIN = 'http://127.0.0.1:4179';
@@ -22,22 +23,28 @@ function isAllowedRequestUrl(url: string): boolean {
   );
 }
 
-export const test = base.extend<StrictTestOptions>({
+export const test = base.extend<StrictTestFixtures>({
   allowCspViolationTest: [false, { option: true }],
 
-  page: async ({ page, allowCspViolationTest }, use) => {
+  cspViolations: async ({ allowCspViolationTest }, use) => {
+    const violations: CspViolationRecord[] = [];
+    await use(violations);
+    if (!allowCspViolationTest) {
+      expect(
+        violations,
+        `Unexpected CSP violation(s): ${JSON.stringify(violations)}`,
+      ).toEqual([]);
+    }
+  },
+
+  page: async ({ page, allowCspViolationTest, cspViolations }, use) => {
     const unexpectedRequests: string[] = [];
     const pageErrors: string[] = [];
     const consoleErrors: string[] = [];
-    const cspViolations: CspViolationRecord[] = [];
 
-    await page.exposeFunction(
-      '__e2eReportCspViolation',
-      (violation: CspViolationRecord) => {
-        cspViolations.push(violation);
-      },
-    );
-
+    await page.exposeFunction('__e2eReportCspViolation', (violation: CspViolationRecord) => {
+      cspViolations.push(violation);
+    });
     await page.addInitScript(() => {
       const report = (event: SecurityPolicyViolationEvent) => {
         const reporter: unknown = Reflect.get(globalThis, '__e2eReportCspViolation');
@@ -84,10 +91,6 @@ export const test = base.extend<StrictTestOptions>({
       expect(
         consoleErrors,
         `Unexpected console error(s): ${consoleErrors.join(' | ')}`,
-      ).toEqual([]);
-      expect(
-        cspViolations,
-        `Unexpected CSP violation(s): ${JSON.stringify(cspViolations)}`,
       ).toEqual([]);
     }
   },
