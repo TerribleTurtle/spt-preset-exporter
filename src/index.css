@@ -1,1 +1,221 @@
 @import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+
+  --bg-canvas: #121412;
+  --bg-panel: #191c18;
+  --bg-elevated: #21251f;
+  --bg-hover: #272c25;
+
+  --border-subtle: #2f352d;
+  --border-strong: #495246;
+
+  --text-primary: #eceee9;
+  --text-secondary: #adb5a9;
+  --text-muted: #848d80;
+
+  --accent-amber: #d89b3c;
+  --accent-amber-hover: #e4ac52;
+  --accent-amber-ink: #14120b;
+
+  --accent-olive: #8eb06e;
+  --accent-olive-bg: #1e271a;
+  --accent-olive-border: #3a4c32;
+
+  --danger-text: #f08a84;
+  --danger-bg: #2a1919;
+  --danger-border: #63302e;
+
+  --warning-text: #e8b85a;
+  --warning-bg: #292214;
+  --warning-border: #5c4822;
+
+  --font-sans: "IBM Plex Sans Variable", "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  --scrollbar-thumb: #4b5448;
+  --scrollbar-track: #161915;
+
+  accent-color: var(--accent-amber);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: rgb(216 155 60 / 0.2);
+}
+
+::selection {
+  background-color: rgb(216 155 60 / 0.32);
+  color: var(--text-primary);
+}
+
+code,
+pre,
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.skip-link {
+  position: absolute;
+  inset-block-start: -100px;
+  inset-inline-start: 1rem;
+  z-index: 50;
+  padding: 0.625rem 1rem;
+  border-radius: 0.375rem;
+  background-color: var(--accent-amber);
+  color: var(--accent-amber-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  inset-block-start: 1rem;
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.workbench-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  .workbench-scroll {
+    scrollbar-width: auto;
+  }
+
+  .workbench-scroll::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  .workbench-scroll::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border-radius: 5px;
+  }
+
+  .workbench-scroll::-webkit-scrollbar-track {
+    background-color: var(--scrollbar-track);
+  }
+}
+
+.btn-press {
+  touch-action: manipulation;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    transform 150ms var(--ease-out);
+}
+
+.btn-press:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-press {
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
+  }
+
+  .btn-press:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Native <dialog> modal styling & scroll containment per Modern Web Guidance */
+dialog.paste-dialog {
+  margin: auto;
+  padding: 0;
+  max-width: min(44rem, calc(100vw - 2rem));
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.75rem;
+  background-color: var(--bg-panel);
+  color: var(--text-primary);
+}
+
+dialog.paste-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.paste-dialog::backdrop {
+  background-color: rgb(8 10 8 / 0.78);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Accessible tab underline using border on pseudo-element so Forced Colors keeps it visible */
+.tab-button {
+  position: relative;
+  touch-action: manipulation;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.tab-button[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 2px solid var(--accent-amber);
+}
+
+/* Native checkbox with tactile hit target and clear focus-visible ring */
+.tactical-checkbox {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--accent-amber);
+  flex-shrink: 0;
+}
+
+.tactical-checkbox:focus-visible {
+  outline: 2px solid var(--accent-amber);
+  outline-offset: 2px;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent-amber);
+  outline-offset: 2px;
+}
+
+/* Details chevron rotation */
+details[open] > summary .disclosure-chevron {
+  transform: rotate(90deg);
+}
+
+.disclosure-chevron {
+  transition: transform 150ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disclosure-chevron {
+    transition: none;
+  }
+}

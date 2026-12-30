@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { createMongoIdGenerator, isValidMongoId } from '../src/core/mongoId';
+import {
+  createMongoIdGenerator,
+  createSeededMongoIdGenerator,
+  isValidMongoId,
+} from '../src/core/mongoId';
+
+describe('createSeededMongoIdGenerator', () => {
+  it('produces identical sequences for the same seed and distinct sequences for different seeds', () => {
+    const a = createSeededMongoIdGenerator('6700a1b2c3d4e5f6');
+    const b = createSeededMongoIdGenerator('6700a1b2c3d4e5f6');
+    const c = createSeededMongoIdGenerator('6700ffff00001111');
+
+    const seqA = [a.next(), a.next(), a.next()];
+    const seqB = [b.next(), b.next(), b.next()];
+    const seqC = [c.next(), c.next(), c.next()];
+
+    expect(seqA).toEqual(seqB);
+    expect(seqA).not.toEqual(seqC);
+    for (const id of [...seqA, ...seqC]) {
+      expect(isValidMongoId(id)).toBe(true);
+    }
+  });
+});
 
 describe('isValidMongoId', () => {
   it('accepts 24-character lowercase and uppercase hex strings', () => {
