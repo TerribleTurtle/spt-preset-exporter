@@ -6,7 +6,7 @@ import {
   WTT_TRADER_LABELS,
   type WttTraderAlias,
 } from '../core/convertAssort';
-import { resolveItemName } from '../core/itemNames';
+import { resolveItemNameWithOverlay } from '../core/itemNames';
 import type {
   AssortConversionResult,
   AssortExportOptions,
@@ -44,6 +44,7 @@ interface ExportPreviewProps {
   readonly activeTab: ExportTabId;
   readonly onTabChange: (tab: ExportTabId) => void;
   readonly onAnnounce: (message: string) => void;
+  readonly customNameOverlay?: Readonly<Record<string, string>>;
 }
 
 function downloadJsonFile(filename: string, content: string): void {
@@ -78,6 +79,7 @@ export function ExportPreview({
   activeTab,
   onTabChange,
   onAnnounce,
+  customNameOverlay,
 }: ExportPreviewProps) {
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -672,7 +674,10 @@ export function ExportPreview({
               ))}
 
               {conversion.encyclopediaConflicts.map((conflict) => {
-                const weaponName = resolveItemName(conflict.weaponTpl).displayName;
+                const weaponName = resolveItemNameWithOverlay(
+                  conflict.weaponTpl,
+                  customNameOverlay,
+                ).displayName;
                 return (
                   <div
                     key={conflict.weaponTpl}

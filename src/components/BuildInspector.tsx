@@ -6,7 +6,7 @@ import {
   TRADER_CURRENCIES,
 } from '../core/convertAssort';
 import { countBuildAmmoItems } from '../core/convertPresets';
-import { resolveItemName } from '../core/itemNames';
+import { resolveItemNameWithOverlay } from '../core/itemNames';
 import { isValidMongoId } from '../core/mongoId';
 import type {
   AssortItemOverride,
@@ -367,6 +367,7 @@ interface BuildInspectorProps {
   readonly exportFormat: ExportFormat;
   readonly assortDefaults: AssortItemSettings;
   readonly assortOverride: AssortItemOverride | undefined;
+  readonly customNameOverlay?: Readonly<Record<string, string>>;
   readonly isDuplicateId: boolean;
   readonly hasEncyclopediaConflict: boolean;
   readonly onChange: (patch: Partial<PresetExportConfig>) => void;
@@ -380,6 +381,7 @@ export function BuildInspector({
   exportFormat,
   assortDefaults,
   assortOverride,
+  customNameOverlay,
   isDuplicateId,
   hasEncyclopediaConflict,
   onChange,
@@ -395,13 +397,13 @@ export function BuildInspector({
   const encyclopediaId = useId();
 
   const resolvedWeapon = useMemo(
-    () => resolveItemName(build.baseWeaponTpl),
-    [build.baseWeaponTpl],
+    () => resolveItemNameWithOverlay(build.baseWeaponTpl, customNameOverlay),
+    [build.baseWeaponTpl, customNameOverlay],
   );
   const attachmentTree = useMemo(() => buildAttachmentTree(build), [build]);
   const customPartCount = useMemo(
-    () => build.items.filter((item) => resolveItemName(item._tpl).isCustom).length,
-    [build.items],
+    () => build.items.filter((item) => resolveItemNameWithOverlay(item._tpl, customNameOverlay).isCustom).length,
+    [build.items, customNameOverlay],
   );
   const ammoItemCount = useMemo(() => countBuildAmmoItems(build), [build]);
 
@@ -447,8 +449,18 @@ export function BuildInspector({
               <span className="font-medium text-[var(--text-primary)]">{config.name}</span>
               {' · '}
               <span
-                translate={resolvedWeapon.isCustom ? 'no' : undefined}
-                className={resolvedWeapon.isCustom ? 'font-mono text-[var(--warning-text)]' : ''}
+                translate={
+                  resolvedWeapon.isCustom &&
+                  resolvedWeapon.displayName.toLowerCase() === build.baseWeaponTpl.toLowerCase()
+                    ? 'no'
+                    : undefined
+                }
+                className={
+                  resolvedWeapon.isCustom &&
+                  resolvedWeapon.displayName.toLowerCase() === build.baseWeaponTpl.toLowerCase()
+                    ? 'font-mono text-[var(--warning-text)]'
+                    : ''
+                }
               >
                 {resolvedWeapon.displayName}
               </span>{' '}
@@ -690,7 +702,10 @@ export function BuildInspector({
               </span>
             </summary>
             <div className="border-t border-[var(--border-subtle)] p-2.5">
-              <AttachmentTree tree={attachmentTree} />
+              <AttachmentTree
+                tree={attachmentTree}
+                {...(customNameOverlay !== undefined ? { customNameOverlay } : {})}
+              />
             </div>
           </details>
         </div>

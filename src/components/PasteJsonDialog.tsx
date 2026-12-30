@@ -3,11 +3,19 @@ import { XIcon } from './Icons';
 
 interface PasteJsonDialogProps {
   readonly open: boolean;
+  readonly hasActiveSession?: boolean;
   readonly onClose: () => void;
   readonly onImport: (rawJson: string) => string | null;
+  readonly onMerge?: (rawJson: string) => string | null;
 }
 
-export function PasteJsonDialog({ open, onClose, onImport }: PasteJsonDialogProps) {
+export function PasteJsonDialog({
+  open,
+  hasActiveSession = false,
+  onClose,
+  onImport,
+  onMerge,
+}: PasteJsonDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [text, setText] = useState('');
@@ -70,8 +78,9 @@ export function PasteJsonDialog({ open, onClose, onImport }: PasteJsonDialogProp
     };
   }, []);
 
-  function submitImport() {
-    const parseError = onImport(text);
+  function submitImport(mode: 'replace' | 'merge') {
+    const handler = mode === 'merge' && onMerge !== undefined ? onMerge : onImport;
+    const parseError = handler(text);
     if (parseError !== null) {
       setError(parseError);
       textareaRef.current?.focus();
@@ -111,7 +120,7 @@ export function PasteJsonDialog({ open, onClose, onImport }: PasteJsonDialogProp
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          submitImport();
+          submitImport('replace');
         }}
         className="space-y-3.5 p-5"
       >
@@ -165,12 +174,24 @@ export function PasteJsonDialog({ open, onClose, onImport }: PasteJsonDialogProp
           >
             Cancel
           </button>
+          {hasActiveSession && onMerge !== undefined ? (
+            <button
+              type="button"
+              disabled={text.trim().length === 0}
+              onClick={() => {
+                submitImport('merge');
+              }}
+              className="btn-press inline-flex min-h-[40px] items-center rounded-md border border-[var(--accent-amber-border)] bg-[var(--accent-amber-bg)] px-4 py-2 text-xs font-semibold text-[var(--accent-amber)] hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Add / Merge
+            </button>
+          ) : null}
           <button
             type="submit"
             disabled={text.trim().length === 0}
             className="btn-press inline-flex min-h-[40px] items-center rounded-md bg-[var(--accent-amber)] px-4 py-2 text-xs font-semibold text-[var(--accent-amber-ink)] hover:bg-[var(--accent-amber-hover)] disabled:cursor-not-allowed disabled:opacity-45"
           >
-            Load JSON
+            {hasActiveSession ? 'Replace Session' : 'Load JSON'}
           </button>
         </div>
       </form>

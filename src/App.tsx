@@ -3,6 +3,9 @@ import { BuildInspector } from './components/BuildInspector';
 import { ExportPreview, type ExportTabId } from './components/ExportPreview';
 import {
   AlertTriangleIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  ClipboardIcon,
   CodeIcon,
   CrosshairMarkIcon,
   LayersIcon,
@@ -17,7 +20,12 @@ import {
   type WttTraderAlias,
 } from './core/convertAssort';
 import { convertBuildsToPresets, createInitialConfigs } from './core/convertPresets';
-import { getBundledItemCount, resolveItemName } from './core/itemNames';
+import {
+  collectCustomDependencies,
+  getBundledItemCount,
+  parseModLocaleJson,
+  resolveItemNameWithOverlay,
+} from './core/itemNames';
 import {
   createMongoIdGenerator,
   isValidMongoId,
@@ -38,9 +46,16 @@ import type {
 
 interface LoadedSession {
   readonly sourceLabel: string;
+  readonly sourceCount: number;
   readonly sourceFormat: ProfileSourceFormat;
   readonly builds: readonly ParsedWeaponBuild[];
   readonly parseWarnings: readonly string[];
+}
+
+interface LoadedModLocale {
+  readonly fileName: string;
+  readonly map: Readonly<Record<string, string>>;
+  readonly count: number;
 }
 
 const FORMAT_LABELS: Readonly<Record<ProfileSourceFormat, string>> = {
@@ -70,14 +85,28 @@ export function App() {
   >({});
   const [searchQuery, setSearchQuery] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [modLocale, setModLocale] = useState<LoadedModLocale | null>(null);
+  const [copiedDeps, setCopiedDeps] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [isDragging, setIsDragging] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const mergeFileInputRef = useRef<HTMLInputElement | null>(null);
+  const localeInputRef = useRef<HTMLInputElement | null>(null);
   const selectAllRef = useRef<HTMLInputElement | null>(null);
+  const mergeBatchRef = useRef(0);
+  const depsCopyTimerRef = useRef<number | null>(null);
   const filterInputId = useId();
   const selectAllId = useId();
+
+  useEffect(() => {
+    return () => {
+      if (depsCopyTimerRef.current !== null) {
+        window.clearTimeout(depsCopyTimerRef.current);
+      }
+    };
+  }, []);
 
   const bundledCount = useMemo(() => getBundledItemCount(), []);
 
@@ -90,9 +119,12 @@ export function App() {
       return result.error;
     }
 
-    const freshConfigs = createInitialConfigs(result.builds);
+    const freshConfigs = createInitialConfigs(result.builds, createMongoIdGenerator(), {
+      preserveItemPresetIds: result.sourceFormat === 'item-presets',
+    });
     setSession({
       sourceLabel,
+      sourceCount: 1,
       sourceFormat: result.sourceFormat,
       builds: result.builds,
       parseWarnings: result.warnings,
@@ -108,7 +140,50 @@ export function App() {
     return null;
   }
 
-  async function handleFileLoad(file: File) {
+  function mergeJsonText(rawText: string, sourceLabel: string, showPageError = true): string | null {
+    if (session === null) {
+      return loadJsonText(rawText, sourceLabel, showPageError);
+    }
+
+    const result = parseWeaponBuilds(rawText);
+    if (!result.ok) {
+      if (showPageError) {
+        setLoadError(result.error);
+      }
+      return result.error;
+    }
+
+    mergeBatchRef.current += 1;
+    const batchId = mergeBatchRef.current;
+    const prefixedBuilds: readonly ParsedWeaponBuild[] = result.builds.map((build) => ({
+      ...build,
+      sourceKey: `merge-${batchId}-${build.sourceKey}`,
+    }));
+
+    const existingPresetIds = configs.map((cfg) => cfg.presetId);
+    const mergedConfigs = createInitialConfigs(prefixedBuilds, createMongoIdGenerator(), {
+      preserveItemPresetIds: result.sourceFormat === 'item-presets',
+      reservedPresetIds: existingPresetIds,
+    });
+
+    const nextCount = session.sourceCount + 1;
+    setSession({
+      sourceLabel:
+        nextCount === 2 ? `${session.sourceLabel} + ${sourceLabel}` : `${nextCount} files merged`,
+      sourceCount: nextCount,
+      sourceFormat: session.sourceFormat,
+      builds: [...session.builds, ...prefixedBuilds],
+      parseWarnings: [...session.parseWarnings, ...result.warnings],
+    });
+    setConfigs((prev) => [...prev, ...mergedConfigs]);
+    setLoadError(null);
+    setAnnouncement(
+      `Added ${prefixedBuilds.length} weapon ${prefixedBuilds.length === 1 ? 'build' : 'builds'} from ${sourceLabel}.`,
+    );
+    return null;
+  }
+
+  async function handleFileLoad(file: File, mode: 'replace' | 'merge' = 'replace') {
     if (file.size > MAX_PROFILE_BYTES) {
       setLoadError(
         `“${file.name}” is larger than 50 MB. SPT profile JSON files are normally under 10 MB—check that you picked the right file.`,
@@ -118,7 +193,34 @@ export function App() {
 
     try {
       const text = await file.text();
-      loadJsonText(text, file.name);
+      if (mode === 'merge') {
+        mergeJsonText(text, file.name);
+      } else {
+        loadJsonText(text, file.name);
+      }
+    } catch {
+      setLoadError(`Could not read “${file.name}”. Check that it is a valid UTF-8 JSON file.`);
+    }
+  }
+
+  async function handleModLocaleFileLoad(file: File) {
+    if (file.size > MAX_PROFILE_BYTES) {
+      setLoadError(`“${file.name}” is larger than 50 MB.`);
+      return;
+    }
+
+    try {
+      const text = await file.text();
+      const parsed = parseModLocaleJson(text);
+      if (!parsed.ok) {
+        setLoadError(parsed.error);
+        return;
+      }
+      setModLocale({ fileName: file.name, map: parsed.map, count: parsed.count });
+      setLoadError(null);
+      setAnnouncement(
+        `Loaded ${parsed.count} custom item ${parsed.count === 1 ? 'name' : 'names'} from ${file.name} in memory.`,
+      );
     } catch {
       setLoadError(`Could not read “${file.name}”. Check that it is a valid UTF-8 JSON file.`);
     }
@@ -127,7 +229,23 @@ export function App() {
   function handleFileInputChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (file !== undefined) {
-      void handleFileLoad(file);
+      void handleFileLoad(file, 'replace');
+    }
+    event.target.value = '';
+  }
+
+  function handleMergeFileInputChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (file !== undefined) {
+      void handleFileLoad(file, 'merge');
+    }
+    event.target.value = '';
+  }
+
+  function handleLocaleInputChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (file !== undefined) {
+      void handleModLocaleFileLoad(file);
     }
     event.target.value = '';
   }
@@ -302,13 +420,50 @@ export function App() {
     [conversion.encyclopediaConflicts],
   );
 
+  const selectedKeySet = useMemo(() => {
+    const keys = new Set<string>();
+    for (const cfg of configs) {
+      if (cfg.selected) keys.add(cfg.sourceKey);
+    }
+    return keys;
+  }, [configs]);
+
+  const customDependencies = useMemo(() => {
+    if (session === null) return [];
+    return collectCustomDependencies(session.builds, selectedKeySet, modLocale?.map);
+  }, [session, selectedKeySet, modLocale]);
+
+  async function handleCopyCustomDeps() {
+    if (customDependencies.length === 0) return;
+    const payload = `${customDependencies.map((dep) => dep.tplId).join('\n')}\n`;
+    try {
+      await navigator.clipboard.writeText(payload);
+      setCopiedDeps('copied');
+      setAnnouncement(
+        `Copied ${customDependencies.length} custom part ${customDependencies.length === 1 ? 'ID' : 'IDs'} to clipboard.`,
+      );
+    } catch {
+      setCopiedDeps('failed');
+      setAnnouncement('Clipboard access failed while copying custom part IDs.');
+    }
+    if (depsCopyTimerRef.current !== null) {
+      window.clearTimeout(depsCopyTimerRef.current);
+    }
+    depsCopyTimerRef.current = window.setTimeout(() => {
+      setCopiedDeps('idle');
+    }, 2200);
+  }
+
   const filteredBuilds = useMemo(() => {
     if (session === null) return [];
     const q = searchQuery.trim().toLowerCase();
     if (q.length === 0) return session.builds;
     return session.builds.filter((build) => {
       const cfg = configByKey.get(build.sourceKey);
-      const weaponName = resolveItemName(build.baseWeaponTpl).displayName.toLowerCase();
+      const weaponName = resolveItemNameWithOverlay(
+        build.baseWeaponTpl,
+        modLocale?.map,
+      ).displayName.toLowerCase();
       const buildName = (cfg?.name ?? build.name).toLowerCase();
       const locationText = (build.locationLabel ?? '').toLowerCase();
       const originText = build.origin ?? 'saved';
@@ -320,7 +475,7 @@ export function App() {
         originText.includes(q)
       );
     });
-  }, [session, searchQuery, configByKey]);
+  }, [session, searchQuery, configByKey, modLocale]);
 
   const hasSavedBuilds = useMemo(
     () => session !== null && session.builds.some((b) => (b.origin ?? 'saved') === 'saved'),
@@ -362,7 +517,9 @@ export function App() {
     const cfg = configByKey.get(build.sourceKey);
     if (cfg === undefined) return null;
     const isActive = activeBuild?.sourceKey === build.sourceKey;
-    const weapon = resolveItemName(build.baseWeaponTpl);
+    const weapon = resolveItemNameWithOverlay(build.baseWeaponTpl, modLocale?.map);
+    const customWeaponNamed =
+      weapon.isCustom && weapon.displayName.toLowerCase() !== build.baseWeaponTpl.toLowerCase();
     const normalizedId = cfg.presetId.trim().toLowerCase();
     const hasIdIssue =
       exportFormat === 'presets' &&
@@ -426,8 +583,12 @@ export function App() {
             </span>
             <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-secondary)]">
               <span
-                translate={weapon.isCustom ? 'no' : undefined}
-                className={weapon.isCustom ? 'font-mono text-[var(--warning-text)]' : ''}
+                translate={weapon.isCustom && !customWeaponNamed ? 'no' : undefined}
+                className={
+                  weapon.isCustom && !customWeaponNamed
+                    ? 'font-mono text-[var(--warning-text)]'
+                    : ''
+                }
               >
                 {weapon.displayName}
               </span>
@@ -494,6 +655,22 @@ export function App() {
         onChange={handleFileInputChange}
         className="sr-only"
       />
+      <input
+        ref={mergeFileInputRef}
+        type="file"
+        accept=".json,application/json"
+        aria-label="Add and merge another SPT profile or ItemPresets JSON file"
+        onChange={handleMergeFileInputChange}
+        className="sr-only"
+      />
+      <input
+        ref={localeInputRef}
+        type="file"
+        accept=".json,application/json"
+        aria-label="Load local mod en.json item names in memory"
+        onChange={handleLocaleInputChange}
+        className="sr-only"
+      />
 
       <header className="border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
@@ -526,12 +703,31 @@ export function App() {
               <button
                 type="button"
                 onClick={() => {
+                  mergeFileInputRef.current?.click();
+                }}
+                className="btn-press inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
+              >
+                <LayersIcon className="h-3.5 w-3.5" />
+                Add / Merge
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   setPasteOpen(true);
                 }}
                 className="btn-press inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
               >
                 <CodeIcon className="h-3.5 w-3.5" />
                 Paste JSON
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  localeInputRef.current?.click();
+                }}
+                className="btn-press inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-amber)] hover:text-[var(--text-primary)]"
+              >
+                Mod <span translate="no">en.json</span>
               </button>
               <button
                 type="button"
@@ -648,9 +844,22 @@ export function App() {
                 </button>
               </div>
 
-              <p className="mt-6 border-t border-[var(--border-subtle)] pt-4 text-xs leading-relaxed text-[var(--text-muted)]">
-                Fresh IDs, cleaned-up stash data, and custom mod parts are handled automatically.
-              </p>
+              <div className="mt-6 space-y-1.5 border-t border-[var(--border-subtle)] pt-4 text-xs leading-relaxed text-[var(--text-muted)]">
+                <p className="m-0">
+                  Typical path:{' '}
+                  <code translate="no" className="text-[var(--text-secondary)]">
+                    SPT/user/profiles/&lt;id&gt;.json
+                  </code>{' '}
+                  (SPT 4.x/5.0) or{' '}
+                  <code translate="no" className="text-[var(--text-secondary)]">
+                    user/profiles/&lt;id&gt;.json
+                  </code>{' '}
+                  (SPT 3.11).
+                </p>
+                <p className="m-0">
+                  Fresh IDs, cleaned-up stash data, and custom mod parts are handled automatically.
+                </p>
+              </div>
             </div>
           </section>
         ) : (
@@ -693,6 +902,30 @@ export function App() {
                     New IDs for all
                   </button>
                 </div>
+
+                {modLocale !== null ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--accent-olive-bg)] px-4 py-2 text-xs text-[var(--accent-olive)]">
+                    <span className="truncate">
+                      Custom mod names loaded in memory:{' '}
+                      <strong className="font-semibold">{modLocale.fileName}</strong> (
+                      <span className="tabular-nums">
+                        {modLocale.count.toLocaleString('en-US')}
+                      </span>{' '}
+                      {modLocale.count === 1 ? 'entry' : 'entries'})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModLocale(null);
+                        setAnnouncement('Cleared loaded mod locale names.');
+                      }}
+                      className="btn-press inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded border border-[var(--accent-olive-border)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    >
+                      <XIcon className="h-3 w-3" />
+                      Clear names
+                    </button>
+                  </div>
+                ) : null}
 
                 {session.parseWarnings.length > 0 ? (
                   <div className="space-y-1.5 border-b border-[var(--border-subtle)] bg-[var(--warning-bg)] px-4 py-2.5 text-xs text-[var(--warning-text)]">
@@ -849,6 +1082,77 @@ export function App() {
                     )}
                   </ul>
                 )}
+                {customDependencies.length > 0 ? (
+                  <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5">
+                    <details className="workbench-disclosure rounded-lg border border-[var(--warning-border)] bg-[var(--bg-panel)]">
+                      <summary className="flex min-h-[40px] cursor-pointer list-none items-center justify-between gap-2 px-3 py-1.5 text-xs font-medium text-[var(--warning-text)] select-none hover:bg-[var(--bg-hover)]">
+                        <span className="inline-flex items-center gap-2">
+                          <ChevronRightIcon className="disclosure-chevron h-3.5 w-3.5 text-[var(--text-muted)]" />
+                          <span>
+                            Custom mod dependencies{' '}
+                            <span className="tabular-nums">({customDependencies.length})</span>
+                          </span>
+                        </span>
+                        <span className="text-[11px] font-normal text-[var(--text-secondary)]">
+                          Non-vanilla <code translate="no">_tpl</code> IDs
+                        </span>
+                      </summary>
+                      <div className="space-y-2.5 border-t border-[var(--border-subtle)] p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="m-0 text-xs text-[var(--text-secondary)]">
+                            Selected builds reference these custom template IDs.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void handleCopyCustomDeps();
+                            }}
+                            className="btn-press inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
+                          >
+                            {copiedDeps === 'copied' ? (
+                              <>
+                                <CheckIcon className="h-3.5 w-3.5 text-[var(--accent-olive)]" />
+                                Copied IDs
+                              </>
+                            ) : copiedDeps === 'failed' ? (
+                              <>
+                                <AlertTriangleIcon className="h-3.5 w-3.5 text-[var(--danger-text)]" />
+                                Copy Failed
+                              </>
+                            ) : (
+                              <>
+                                <ClipboardIcon className="h-3.5 w-3.5" />
+                                Copy IDs
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <ul className="workbench-scroll m-0 max-h-36 list-none space-y-1 overflow-y-auto rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2">
+                          {customDependencies.map((dep) => (
+                            <li
+                              key={dep.tplId}
+                              className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 px-1.5 py-0.5 text-xs"
+                            >
+                              <span className="min-w-0">
+                                <code translate="no" className="font-mono text-[var(--warning-text)]">
+                                  {dep.tplId}
+                                </code>
+                                {dep.resolvedFromLocale ? (
+                                  <span className="ml-2 text-[var(--text-primary)]">
+                                    {dep.displayName}
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span className="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">
+                                {dep.buildCount} {dep.buildCount === 1 ? 'build' : 'builds'}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </details>
+                  </div>
+                ) : null}
               </section>
 
               {activeBuild !== null && activeConfig !== null ? (
@@ -859,6 +1163,7 @@ export function App() {
                   exportFormat={exportFormat}
                   assortDefaults={assortDefaults}
                   assortOverride={assortOverrides[activeBuild.sourceKey]}
+                  {...(modLocale !== null ? { customNameOverlay: modLocale.map } : {})}
                   isDuplicateId={duplicatePresetIds.has(activeConfig.presetId.trim().toLowerCase())}
                   hasEncyclopediaConflict={conflictWeaponTpls.has(activeBuild.baseWeaponTpl)}
                   onChange={(patch) => {
@@ -897,6 +1202,7 @@ export function App() {
               activeTab={activeTab}
               onTabChange={setActiveTab}
               onAnnounce={setAnnouncement}
+              {...(modLocale !== null ? { customNameOverlay: modLocale.map } : {})}
             />
           </div>
         )}
@@ -916,10 +1222,12 @@ export function App() {
 
       <PasteJsonDialog
         open={pasteOpen}
+        hasActiveSession={session !== null}
         onClose={() => {
           setPasteOpen(false);
         }}
         onImport={(rawJson) => loadJsonText(rawJson, 'pasted JSON', false)}
+        onMerge={(rawJson) => mergeJsonText(rawJson, 'pasted JSON', false)}
       />
     </div>
   );

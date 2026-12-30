@@ -139,23 +139,61 @@ export function countBuildAmmoItems(build: ParsedWeaponBuild): number {
   return collectReachableItems(build, { stripAmmo: true }).strippedAmmoCount;
 }
 
+export interface CreateInitialConfigsOptions {
+  readonly preserveItemPresetIds?: boolean;
+  readonly reservedPresetIds?: Iterable<string>;
+}
+
 export function createInitialConfigs(
   builds: readonly ParsedWeaponBuild[],
   idGenerator: MongoIdGenerator = createMongoIdGenerator(),
+  options: CreateInitialConfigsOptions = {},
 ): readonly PresetExportConfig[] {
   const hasSavedBuilds = builds.some((build) => (build.origin ?? 'saved') === 'saved');
+  const claimedPresetIds = new Set<string>();
 
-  return builds.map((build) => ({
-    sourceKey: build.sourceKey,
-    selected: !hasSavedBuilds || (build.origin ?? 'saved') === 'saved',
-    presetId: idGenerator.next(),
-    itemIdSeed: mintRandomSeedHex(),
-    name: build.name,
-    changeWeaponName: true,
-    keepWeaponState: false,
-    includeEncyclopedia: false,
-    stripAmmo: true,
-  }));
+  if (options.reservedPresetIds !== undefined) {
+    for (const id of options.reservedPresetIds) {
+      const normalized = id.trim().toLowerCase();
+      if (isValidMongoId(normalized)) {
+        claimedPresetIds.add(normalized);
+        idGenerator.reserve(normalized);
+      }
+    }
+  }
+
+  // Pre-reserve unique valid imported preset IDs so earlier builds minting fresh IDs never steal them.
+  const preservedIdsByIndex = new Map<number, string>();
+  if (options.preserveItemPresetIds === true) {
+    for (let i = 0; i < builds.length; i += 1) {
+      const build = builds[i];
+      if (build === undefined) continue;
+      const candidateOriginalId = build.originalId.trim().toLowerCase();
+      if (isValidMongoId(candidateOriginalId) && !claimedPresetIds.has(candidateOriginalId)) {
+        claimedPresetIds.add(candidateOriginalId);
+        idGenerator.reserve(candidateOriginalId);
+        preservedIdsByIndex.set(i, candidateOriginalId);
+      }
+    }
+  }
+
+  return builds.map((build, index) => {
+    const preserved = preservedIdsByIndex.get(index);
+    const presetId = preserved ?? idGenerator.next();
+    claimedPresetIds.add(presetId);
+
+    return {
+      sourceKey: build.sourceKey,
+      selected: !hasSavedBuilds || (build.origin ?? 'saved') === 'saved',
+      presetId,
+      itemIdSeed: mintRandomSeedHex(),
+      name: build.name,
+      changeWeaponName: true,
+      keepWeaponState: false,
+      includeEncyclopedia: false,
+      stripAmmo: true,
+    };
+  });
 }
 
 export function convertBuildsToPresets(

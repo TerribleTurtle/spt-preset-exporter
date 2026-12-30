@@ -204,3 +204,21 @@ export interface ResolvedItemName {
   readonly displayName: string;
   readonly isCustom: boolean;
 }
+
+export interface CustomModDependency {
+  readonly tplId: string;
+  readonly displayName: string;
+  readonly resolvedFromLocale: boolean;
+  readonly buildCount: number;
+}
+
+export type ParseModLocaleResult =
+  | {
+      readonly ok: true;
+      readonly map: Readonly<Record<string, string>>;
+      readonly count: number;
+    }
+  | {
+      readonly ok: false;
+      readonly error: string;
+    };

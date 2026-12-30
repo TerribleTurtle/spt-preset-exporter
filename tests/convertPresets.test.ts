@@ -347,6 +347,27 @@ describe('convertBuildsToPresets', () => {
     expect(keptItems.some((item) => item.slotId === 'patron_in_weapon_001')).toBe(true);
     expect(keptItems.some((item) => item.slotId === 'camora_000')).toBe(true);
   });
+
+  it('preserves valid imported ItemPresets _ids on merge and reserves active session IDs to prevent collisions', () => {
+    const existingPresetId = '67aa00000000000000000051';
+    const collidingImportedId = existingPresetId;
+    const uniqueImportedId = '67aa00000000000000000052';
+
+    const importedBuilds: ParsedWeaponBuild[] = [
+      makeSampleBuild({ sourceKey: 'm1', originalId: uniqueImportedId, name: 'Imported Unique' }),
+      makeSampleBuild({ sourceKey: 'm2', originalId: collidingImportedId, name: 'Imported Colliding' }),
+    ];
+
+    const mergedConfigs = createInitialConfigs(importedBuilds, makeDeterministicGen(), {
+      preserveItemPresetIds: true,
+      reservedPresetIds: [existingPresetId],
+    });
+
+    expect(mergedConfigs[0]?.presetId).toBe(uniqueImportedId);
+    expect(mergedConfigs[1]?.presetId).not.toBe(existingPresetId);
+    expect(mergedConfigs[1]?.presetId).not.toBe(uniqueImportedId);
+    expect(isValidMongoId(mergedConfigs[1]?.presetId ?? '')).toBe(true);
+  });
 });
 
 import { SAMPLE_PROFILE_JSON } from '../src/core/sampleProfile';
