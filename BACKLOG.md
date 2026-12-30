@@ -19,6 +19,7 @@ Feature roadmap, schema notes, and shipped milestones for **SPT Preset Exporter*
 
 ## Shipped Recently
 
+- **Streamlined 3-Step Workbench, Mobile Navigation & Accessibility Polish:** Added a top-level **Export as** format bar, consolidated header utilities into a **More** popover, built a sticky 3-section mobile switcher (`1. Builds`, `2. Customize`, `3. Export`) with scroll reset and heading focus restoration, hardened error-state messaging (`.zip` conflict/partial-pack warnings, auto-opening invalid default assort pricing, override-scoped mobile error dots), fixed toggle `aria-pressed` and popover `focusout` bugs, and added footer links (`terribleturtles.dev`, GitHub, Ko-fi).
 - **One-Click WTT Mod Bundle (`.zip`) & Custom Filename:** Added a sanitized editable filename control across formats and a zero-dependency store-only CRC32 browser ZIP builder (`src/core/zipBuilder.ts`) packaging exact WTT-CommonLib `db/` paths (`db/CustomWeaponPresets/<name>.json`, `db/CustomLocales/en.json` when needed, and `db/CustomAssortSchemes/<name>.json` when Assort is active or opted-in).
 - **Standalone `weaponBuilds` JSON Export:** Exports selected builds as clean `{ Id, Name, Root, Items }` JSON (single object with optional array wrapper toggle, or array for multiple builds; fresh 24-hex IDs, stripped stash/ammo metadata, and strictly omitting obsolete pre-3.7 `"type": "weapon"`).
 - **Quest Reward Weapon Snippets (`Started` / `Success`):** Exports `{ "Success": [...] }` or `{ "Started": [...] }` reward entries (`{ id, index, type: "Item", target, value: "1", findInRaid, unknown: false, items }` with `target === items[0]._id`, `StackObjectsCount: 1`, toggleable `findInRaid`, configurable starting `index`, and default-on ammo stripping) for `quests.json` and `db/CustomQuests/{Trader}/Quests/*.json`.
@@ -30,7 +31,7 @@ Feature roadmap, schema notes, and shipped milestones for **SPT Preset Exporter*
 
 ## Backlog
 
-No open items currently queued. New ideas should preserve the invariants and schema baselines above.
+- **UI & End-to-End Regression Test Coverage:** Evaluate React component tests (Vitest + Testing Library) vs. Playwright browser tests (desktop + mobile viewports, file/paste/merge flows, all 4 export formats, WTT `.zip` download integrity, `_encyclopedia` crash guard, keyboard/focus accessibility, and zero-network CSP enforcement) to verify every documented feature stays regression-free.
 
 ---
 
