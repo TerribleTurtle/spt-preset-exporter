@@ -13,15 +13,10 @@ Planned features and improvements for **SPT Preset Exporter**. Every item stays 
    - When a full SPT profile JSON is loaded, scan `characters.pmc.Inventory.items` in addition to `userbuilds.weaponBuilds`.
    - Let users browse and select weapons from **Saved Builds** or **Stash & Equipped**, so they can still export a gun they forgot to save as a Workbench preset.
 
-## Needs Scope Decision
-
-3. **Sharing & Transferring Builds (Friends, Wipes, and Bot Packs)**
-   - **Standalone shareable build files:** Export selected builds as clean `weaponBuilds` JSON (including `"type": "weapon"` and fresh IDs) for Discord/Reddit sharing, **SPT Profile Editor** imports, or bot-pack mods like **Andern**.
-   - **Two-profile browser transfer (candidate):** Load a source profile (or build pack) plus a target profile, pick which builds to copy into `userbuilds.weaponBuilds` with fresh non-colliding IDs and custom-part warnings, and download the updated target profile without needing a desktop app.
-
 ## Backlog
 
 ### Export Formats & Workflow
+- **Standalone Shareable Build Files:** Export selected builds as clean `weaponBuilds` JSON (including `"type": "weapon"` and fresh IDs) for Discord/Reddit sharing, **SPT Profile Editor** imports, or bot-pack mods like **Andern**.
 - **Quest Reward Weapon Snippets:** Export a weapon build as a quest `Start` / `Success` item reward block for `quests.json` / WTT `CustomQuestService` (verify exact SPT 3.11 vs. 4.x `target` and `items` schema before building).
 - **One-Click Mod Bundle (`.zip`) & Custom Filename:** Download `db/CustomWeaponPresets/<name>.json` and `db/CustomLocales/en.json` together in the right folder structure, plus a gentle reminder if someone downloads only `Presets JSON` while `en.json` is needed.
 - **Bulk Controls & Multi-File Merge:** Bulk-toggle `Show this name in-game` and `Keep fire mode & folded stock` across selected builds, plus an **Add / Merge JSON** flow to combine multiple profiles or append new builds into an existing `ItemPresets` file without ID collisions.
