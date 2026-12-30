@@ -3,11 +3,18 @@
   // Security headers live in public/_headers.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "spt-preset-exporter",
-  "compatibility_date": "2026-10-01",
+  "compatibility_date": "2026-12-29",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "spt-presets.terribleturtles.dev",
+      "custom_domain": true
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "single-page-application"
-  },
-  "preview_urls": true
+  }
 }

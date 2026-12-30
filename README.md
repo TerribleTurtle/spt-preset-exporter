@@ -2,7 +2,7 @@
 
 100% browser-local web tool for Single Player Tarkov (SPT 3.11 / 4.x / 5.0) modders: drop your profile JSON, pick saved weapon builds, inspect attachments, and export ready-to-use `ItemPresets` / WTT-CommonLib JSON and Locale JSON.
 
-Live URL (planned): `https://spt-presets.terribleturtles.dev`
+Live URL: [https://spt-presets.terribleturtles.dev](https://spt-presets.terribleturtles.dev)
 
 ## What it does
 
@@ -47,6 +47,8 @@ npm run build
 npx wrangler deploy --dry-run
 npx wrangler deploy
 ```
+
+GitHub Actions (`.github/workflows/ci.yml` and `.github/workflows/deploy.yml`) runs typecheck, lint, tests, audit, build, and CSP asset checks on every push/PR, and deploys automatically on `main` when `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets are set.
 
 ## How this is built
 
