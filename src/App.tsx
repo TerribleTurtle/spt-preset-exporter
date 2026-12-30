@@ -3,7 +3,9 @@ import { BuildInspector } from './components/BuildInspector';
 import { ExportPreview, type ExportTabId } from './components/ExportPreview';
 import {
   AlertTriangleIcon,
+  ArrowRightIcon,
   CheckIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
   ClipboardIcon,
   CodeIcon,
@@ -77,6 +79,25 @@ const FORMAT_LABELS: Readonly<Record<ProfileSourceFormat, string>> = {
   'item-presets': 'ItemPresets JSON',
 };
 
+type MobileSection = 'builds' | 'customize' | 'export';
+
+const EXPORT_FORMAT_HINTS: Readonly<Record<ExportFormat, string>> = {
+  presets: 'Saves guns as SPT presets + in-game names (ready-to-drop WTT .zip or JSON).',
+  assort: 'Creates trader shop offers with custom prices, loyalty levels, and stock.',
+  'quest-rewards': 'Generates quest reward weapon entries for Started or Success stages.',
+  'weapon-builds': 'Exports clean shareable weapon builds for profiles or SPT Profile Editor.',
+};
+
+const EXPORT_FORMAT_OPTIONS: readonly {
+  readonly id: ExportFormat;
+  readonly label: string;
+}[] = [
+  { id: 'presets', label: 'Weapon Presets' },
+  { id: 'assort', label: 'Trader Assort' },
+  { id: 'quest-rewards', label: 'Quest Rewards' },
+  { id: 'weapon-builds', label: 'Weapon Builds' },
+];
+
 export function App() {
   const [session, setSession] = useState<LoadedSession | null>(null);
   const [configs, setConfigs] = useState<readonly PresetExportConfig[]>([]);
@@ -108,16 +129,22 @@ export function App() {
   const [copiedDeps, setCopiedDeps] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [isDragging, setIsDragging] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [mobileSection, setMobileSection] = useState<MobileSection>('builds');
   const [announcement, setAnnouncement] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const mergeFileInputRef = useRef<HTMLInputElement | null>(null);
   const localeInputRef = useRef<HTMLInputElement | null>(null);
   const selectAllRef = useRef<HTMLInputElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const moreButtonRef = useRef<HTMLButtonElement | null>(null);
   const mergeBatchRef = useRef(0);
   const depsCopyTimerRef = useRef<number | null>(null);
   const filterInputId = useId();
   const selectAllId = useId();
+  const formatRadioPrefix = useId();
+  const moreMenuId = useId();
 
   useEffect(() => {
     return () => {
@@ -126,6 +153,45 @@ export function App() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      if (
+        moreMenuRef.current !== null &&
+        !(event.target instanceof Node && moreMenuRef.current.contains(event.target))
+      ) {
+        setMoreMenuOpen(false);
+      }
+    }
+
+    function handleFocusOut(event: FocusEvent) {
+      if (
+        moreMenuRef.current !== null &&
+        !(event.relatedTarget instanceof Node && moreMenuRef.current.contains(event.relatedTarget))
+      ) {
+        setMoreMenuOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setMoreMenuOpen(false);
+        moreButtonRef.current?.focus();
+      }
+    }
+
+    const menuEl = moreMenuRef.current;
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    menuEl?.addEventListener('focusout', handleFocusOut);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      menuEl?.removeEventListener('focusout', handleFocusOut);
+    };
+  }, [moreMenuOpen]);
 
   const bundledCount = useMemo(() => getBundledItemCount(), []);
 
@@ -151,6 +217,8 @@ export function App() {
     setConfigs(freshConfigs);
     setAssortOverrides({});
     setActiveBuildKey(result.builds[0]?.sourceKey ?? null);
+    setMobileSection('builds');
+    setMoreMenuOpen(false);
     setSearchQuery('');
     setLoadError(null);
     setAnnouncement(
@@ -328,6 +396,8 @@ export function App() {
     setConfigs([]);
     setAssortOverrides({});
     setActiveBuildKey(null);
+    setMobileSection('builds');
+    setMoreMenuOpen(false);
     setSearchQuery('');
     setLoadError(null);
     setAnnouncement('Cleared loaded profile.');
@@ -592,6 +662,67 @@ export function App() {
   const activeConfig =
     activeBuild !== null ? (configByKey.get(activeBuild.sourceKey) ?? null) : null;
 
+  const activeBuildHasIssue = useMemo(() => {
+    if (activeBuild === null || activeConfig === null || !activeConfig.selected) return false;
+    if (exportFormat === 'presets') {
+      const normalizedId = activeConfig.presetId.trim().toLowerCase();
+      return (
+        !isValidMongoId(normalizedId) ||
+        duplicatePresetIds.has(normalizedId) ||
+        (activeConfig.includeEncyclopedia && conflictWeaponTpls.has(activeBuild.baseWeaponTpl))
+      );
+    }
+    if (exportFormat === 'assort') {
+      return assortErrorKeys.has(activeBuild.sourceKey);
+    }
+    if (exportFormat === 'quest-rewards') {
+      return questRewardErrorKeys.has(activeBuild.sourceKey);
+    }
+    return weaponBuildErrorKeys.has(activeBuild.sourceKey);
+  }, [
+    activeBuild,
+    activeConfig,
+    exportFormat,
+    duplicatePresetIds,
+    conflictWeaponTpls,
+    assortErrorKeys,
+    questRewardErrorKeys,
+    weaponBuildErrorKeys,
+  ]);
+
+  const exportHasErrors = useMemo(() => {
+    if (exportFormat === 'presets') {
+      return (
+        conversion.errors.length > 0 ||
+        conversion.encyclopediaConflicts.length > 0 ||
+        (includeAssortInPresetsZip && wttBundleAssortConversion.errors.length > 0)
+      );
+    }
+    if (exportFormat === 'assort') {
+      return (
+        assortConversion.errors.length > 0 ||
+        (assortMode === 'wtt-custom-assort' &&
+          includePresetsInAssortZip &&
+          (conversion.errors.length > 0 || conversion.encyclopediaConflicts.length > 0))
+      );
+    }
+    if (exportFormat === 'quest-rewards') {
+      return questRewardConversion.errors.length > 0;
+    }
+    return weaponBuildConversion.errors.length > 0;
+  }, [
+    exportFormat,
+    conversion.errors.length,
+    conversion.encyclopediaConflicts.length,
+    includeAssortInPresetsZip,
+    wttBundleAssortConversion.errors.length,
+    assortConversion.errors.length,
+    assortMode,
+    includePresetsInAssortZip,
+    questRewardConversion.errors.length,
+    weaponBuildConversion.errors.length,
+  ]);
+
   function setBuildsSelected(builds: readonly ParsedWeaponBuild[], selected: boolean) {
     const targetKeys = new Set(builds.map((b) => b.sourceKey));
     setConfigs((prev) =>
@@ -654,6 +785,7 @@ export function App() {
           type="button"
           onClick={() => {
             setActiveBuildKey(build.sourceKey);
+            setMobileSection('customize');
           }}
           aria-current={isActive ? 'true' : undefined}
           className="flex min-h-[44px] min-w-0 flex-1 items-center justify-between gap-2 rounded px-2 py-1.5 text-left"
@@ -720,11 +852,11 @@ export function App() {
             </span>
           </span>
 
-          {isActive ? (
-            <span className="shrink-0 rounded-full border border-[var(--accent-amber-border)] bg-[var(--accent-amber-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent-amber)]">
-              Editing
-            </span>
-          ) : null}
+          <ChevronRightIcon
+            className={`h-4 w-4 shrink-0 lg:hidden ${
+              isActive ? 'text-[var(--accent-amber)]' : 'text-[var(--text-muted)]'
+            }`}
+          />
         </button>
       </li>
     );
@@ -771,7 +903,7 @@ export function App() {
       />
 
       <header className="border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--accent-amber)]">
               <CrosshairMarkIcon className="h-5 w-5" />
@@ -781,13 +913,25 @@ export function App() {
                 SPT Preset Exporter
               </h1>
               <p className="truncate text-xs text-[var(--text-secondary)]">
-                Turn SPT weapon builds into presets, trader assorts, quest rewards, or .zip packs
+                {session !== null ? (
+                  <>
+                    <span className="font-medium text-[var(--text-primary)]">
+                      {session.sourceLabel}
+                    </span>{' '}
+                    <span className="tabular-nums text-[var(--text-muted)]">
+                      · {session.builds.length}{' '}
+                      {session.builds.length === 1 ? 'build' : 'builds'}
+                    </span>
+                  </>
+                ) : (
+                  'Turn Tarkov weapon builds into SPT mod files in your browser'
+                )}
               </p>
             </div>
           </div>
 
           {session !== null ? (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -796,44 +940,102 @@ export function App() {
                 className="btn-press inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
               >
                 <UploadIcon className="h-3.5 w-3.5" />
-                Open File
+                <span className="hidden sm:inline">Open file</span>
+                <span className="sm:hidden">Open</span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  mergeFileInputRef.current?.click();
-                }}
-                className="btn-press inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
-              >
-                <LayersIcon className="h-3.5 w-3.5" />
-                Add / Merge
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPasteOpen(true);
-                }}
-                className="btn-press inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
-              >
-                <CodeIcon className="h-3.5 w-3.5" />
-                Paste JSON
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  localeInputRef.current?.click();
-                }}
-                className="btn-press inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-amber)] hover:text-[var(--text-primary)]"
-              >
-                Mod <span translate="no">en.json</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleClear}
-                className="btn-press inline-flex min-h-[38px] items-center rounded-md border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-              >
-                Clear
-              </button>
+
+              <div ref={moreMenuRef} className="relative">
+                <button
+                  ref={moreButtonRef}
+                  type="button"
+                  aria-expanded={moreMenuOpen}
+                  aria-controls={moreMenuId}
+                  onClick={() => {
+                    setMoreMenuOpen((prev) => !prev);
+                  }}
+                  className="btn-press inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                >
+                  {modLocale !== null ? (
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 rounded-full bg-[var(--accent-olive)]"
+                    />
+                  ) : null}
+                  <span>More</span>
+                  <ChevronDownIcon className="h-3.5 w-3.5" />
+                </button>
+
+                {moreMenuOpen ? (
+                  <div
+                    id={moreMenuId}
+                    className="absolute right-0 z-30 mt-1.5 w-56 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-panel)] p-1.5 shadow-xl"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        mergeFileInputRef.current?.click();
+                      }}
+                      className="flex min-h-[38px] w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                    >
+                      <LayersIcon className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                      Add / merge another file…
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setPasteOpen(true);
+                      }}
+                      className="flex min-h-[38px] w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                    >
+                      <CodeIcon className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                      Paste JSON…
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        localeInputRef.current?.click();
+                      }}
+                      className="flex min-h-[38px] w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                    >
+                      <span>
+                        {modLocale !== null ? 'Replace' : 'Load'} mod{' '}
+                        <span translate="no">en.json</span>…
+                      </span>
+                      {modLocale !== null ? (
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-2 rounded-full bg-[var(--accent-olive)]"
+                        />
+                      ) : null}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        regenerateAllIds();
+                      }}
+                      className="flex min-h-[38px] w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                    >
+                      <RefreshIcon className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                      Generate new IDs for all
+                    </button>
+
+                    <div className="my-1 border-t border-[var(--border-subtle)]" />
+
+                    <button
+                      type="button"
+                      onClick={handleClear}
+                      className="flex min-h-[38px] w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
+                    >
+                      <XIcon className="h-3.5 w-3.5" />
+                      Close file
+                    </button>
+                  </div>
+                ) : null}
+              </div>
             </div>
           ) : null}
         </div>
@@ -841,7 +1043,7 @@ export function App() {
 
       <main
         id="main-workbench"
-        className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-4 py-5 sm:px-6 sm:py-6"
+        className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-4 py-4 sm:px-6 sm:py-5"
       >
         {isDragging && session !== null ? (
           <div
@@ -896,18 +1098,35 @@ export function App() {
                     id="intake-heading"
                     className="text-lg font-semibold text-[var(--text-primary)] [text-wrap:balance]"
                   >
-                    Drop your SPT profile here
+                    Load your SPT profile to get started
                   </h2>
-                  <p className="mt-1.5 max-w-[65ch] text-sm leading-relaxed text-[var(--text-secondary)]">
-                    Pulls out your saved weapon builds and PMC stash/equipped guns so you can export{' '}
-                    <code translate="no">ItemPresets</code>, trader assorts, quest rewards,
-                    standalone <code translate="no">weaponBuilds</code>, or a ready-to-drop WTT{' '}
-                    <code translate="no">.zip</code>. Works with SPT 3.11, 4.x, and 5.0 profiles,
-                    single build files, or <code translate="no">ItemPresets</code>. Everything stays
-                    on your computer.
+                  <p className="mt-1.5 max-w-[62ch] text-sm leading-relaxed text-[var(--text-secondary)]">
+                    Pick the weapon builds you want, choose a mod format, and download ready-to-use
+                    files—everything stays on your computer.
                   </p>
                 </div>
               </div>
+
+              <ol className="mt-5 grid list-none gap-2.5 p-0 sm:grid-cols-3">
+                <li className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5">
+                  <p className="m-0 text-xs font-semibold text-[var(--accent-amber)]">1. Load</p>
+                  <p className="mt-0.5 mb-0 text-xs text-[var(--text-secondary)]">
+                    Drop a profile, build, or preset file
+                  </p>
+                </li>
+                <li className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5">
+                  <p className="m-0 text-xs font-semibold text-[var(--accent-amber)]">2. Pick</p>
+                  <p className="mt-0.5 mb-0 text-xs text-[var(--text-secondary)]">
+                    Choose saved or stash guns &amp; format
+                  </p>
+                </li>
+                <li className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5">
+                  <p className="m-0 text-xs font-semibold text-[var(--accent-amber)]">3. Export</p>
+                  <p className="mt-0.5 mb-0 text-xs text-[var(--text-secondary)]">
+                    Download a WTT <code translate="no">.zip</code> or JSON file
+                  </p>
+                </li>
+              </ol>
 
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <button
@@ -943,7 +1162,7 @@ export function App() {
                 </button>
               </div>
 
-              <div className="mt-6 space-y-1.5 border-t border-[var(--border-subtle)] pt-4 text-xs leading-relaxed text-[var(--text-muted)]">
+              <div className="mt-6 space-y-1 border-t border-[var(--border-subtle)] pt-4 text-xs leading-relaxed text-[var(--text-muted)]">
                 <p className="m-0">
                   Typical path:{' '}
                   <code translate="no" className="text-[var(--text-secondary)]">
@@ -956,366 +1175,524 @@ export function App() {
                   (SPT 3.11).
                 </p>
                 <p className="m-0">
-                  Fresh IDs, cleaned-up stash data, and custom mod parts are handled automatically.
+                  Supports Weapon Presets, Trader Assorts, Quest Rewards, and standalone Weapon
+                  Builds.
                 </p>
               </div>
             </div>
           </section>
         ) : (
-          <div className="grid flex-1 items-start gap-5 lg:grid-cols-[minmax(380px,46%)_1fr]">
-            <div className="flex min-w-0 flex-col gap-5">
-              <section
-                aria-labelledby="picker-heading"
-                className="min-w-0 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-panel-header)] px-4 py-3">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <LayersIcon className="h-4 w-4 text-[var(--accent-amber)]" />
-                    <div className="min-w-0">
-                      <h2
-                        id="picker-heading"
-                        className="text-sm font-semibold tracking-[-0.01em] text-[var(--text-primary)]"
-                      >
-                        Weapon builds
-                      </h2>
-                      <p className="mt-0.5 truncate text-xs text-[var(--text-secondary)]">
-                        <span className="font-medium text-[var(--text-primary)]">
-                          {session.sourceLabel}
-                        </span>
-                        {' · '}
-                        {FORMAT_LABELS[session.sourceFormat]} ·{' '}
-                        <span className="tabular-nums">
-                          {session.builds.length}{' '}
-                          {session.builds.length === 1 ? 'build' : 'builds'}
-                        </span>
-                      </p>
+          <div className="flex flex-1 flex-col gap-4">
+            <section
+              aria-label="Output format"
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-3"
+            >
+              <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                  <span className="shrink-0 text-xs font-semibold tracking-wide text-[var(--text-muted)] uppercase">
+                    Export as
+                  </span>
+                  <fieldset className="m-0 border-0 p-0">
+                    <legend className="sr-only">Export format</legend>
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                      {EXPORT_FORMAT_OPTIONS.map((opt) => {
+                        const checked = exportFormat === opt.id;
+                        const radioId = `${formatRadioPrefix}-format-${opt.id}`;
+                        return (
+                          <label
+                            key={opt.id}
+                            htmlFor={radioId}
+                            className={`flex min-h-[36px] cursor-pointer items-center justify-center rounded-md border px-3 py-1.5 text-center text-xs font-medium whitespace-nowrap transition-colors ${
+                              checked
+                                ? 'border-[var(--accent-amber)] bg-[var(--accent-amber-bg)] text-[var(--accent-amber)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            <input
+                              id={radioId}
+                              type="radio"
+                              name={`${formatRadioPrefix}-exportFormat`}
+                              value={opt.id}
+                              checked={checked}
+                              onChange={() => {
+                                setExportFormat(opt.id);
+                              }}
+                              className="sr-only"
+                            />
+                            {opt.label}
+                          </label>
+                        );
+                      })}
                     </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={regenerateAllIds}
-                    className="btn-press inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
-                  >
-                    <RefreshIcon className="h-3.5 w-3.5" />
-                    New IDs for all
-                  </button>
+                  </fieldset>
                 </div>
 
-                {modLocale !== null ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--accent-olive-bg)] px-4 py-2 text-xs text-[var(--accent-olive)]">
-                    <span className="truncate">
-                      Mod names from <strong className="font-semibold">{modLocale.fileName}</strong>{' '}
-                      (
-                      <span className="tabular-nums">
-                        {modLocale.count.toLocaleString('en-US')}
-                      </span>{' '}
-                      {modLocale.count === 1 ? 'entry' : 'entries'} · memory only)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setModLocale(null);
-                        setAnnouncement('Cleared loaded mod locale names.');
-                      }}
-                      className="btn-press inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded border border-[var(--accent-olive-border)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    >
-                      <XIcon className="h-3 w-3" />
-                      Clear names
-                    </button>
-                  </div>
-                ) : null}
+                <p className="m-0 text-xs text-[var(--text-secondary)]">
+                  {EXPORT_FORMAT_HINTS[exportFormat]}
+                </p>
+              </div>
+            </section>
 
-                {session.parseWarnings.length > 0 ? (
-                  <div className="space-y-1.5 border-b border-[var(--border-subtle)] bg-[var(--warning-bg)] px-4 py-2.5 text-xs text-[var(--warning-text)]">
-                    {session.parseWarnings.map((warn, index) => (
-                      <p key={`${index}-${warn}`} className="m-0">
-                        {warn}
-                      </p>
-                    ))}
-                  </div>
-                ) : null}
+            <nav
+              aria-label="Workbench sections"
+              className="sticky top-2 z-20 grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-panel-header)] p-1 shadow-md lg:hidden"
+            >
+              <button
+                type="button"
+                aria-current={mobileSection === 'builds' ? 'step' : undefined}
+                onClick={() => {
+                  setMobileSection('builds');
+                }}
+                className={`btn-press flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium ${
+                  mobileSection === 'builds'
+                    ? 'bg-[var(--accent-amber)] font-semibold text-[var(--accent-amber-ink)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span>1. Builds</span>
+                <span
+                  className={`tabular-nums text-[11px] ${
+                    mobileSection === 'builds'
+                      ? 'text-[var(--accent-amber-ink)]/80'
+                      : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  {selectedCount}/{configs.length}
+                </span>
+              </button>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2">
-                  <label
-                    htmlFor={selectAllId}
-                    className="inline-flex min-h-[40px] cursor-pointer items-center gap-2.5 text-xs font-medium text-[var(--text-primary)]"
-                  >
-                    <input
-                      ref={selectAllRef}
-                      id={selectAllId}
-                      type="checkbox"
-                      checked={allSelected}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setConfigs((prev) => prev.map((cfg) => ({ ...cfg, selected: checked })));
-                      }}
-                      className="tactical-checkbox"
+              <button
+                type="button"
+                aria-current={mobileSection === 'customize' ? 'step' : undefined}
+                onClick={() => {
+                  setMobileSection('customize');
+                }}
+                className={`btn-press flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium ${
+                  mobileSection === 'customize'
+                    ? 'bg-[var(--accent-amber)] font-semibold text-[var(--accent-amber-ink)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span>2. Customize</span>
+                {activeBuildHasIssue ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className={`h-2 w-2 rounded-full ${
+                        mobileSection === 'customize'
+                          ? 'bg-[var(--accent-amber-ink)]'
+                          : 'bg-[var(--danger-text)]'
+                      }`}
                     />
-                    <span className="tabular-nums">
-                      Select all ({selectedCount}/{configs.length})
-                    </span>
-                  </label>
+                    <span className="sr-only"> (needs attention)</span>
+                  </>
+                ) : null}
+              </button>
+
+              <button
+                type="button"
+                aria-current={mobileSection === 'export' ? 'step' : undefined}
+                onClick={() => {
+                  setMobileSection('export');
+                }}
+                className={`btn-press flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium ${
+                  mobileSection === 'export'
+                    ? 'bg-[var(--accent-amber)] font-semibold text-[var(--accent-amber-ink)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span>3. Export</span>
+                {exportHasErrors ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className={`h-2 w-2 rounded-full ${
+                        mobileSection === 'export'
+                          ? 'bg-[var(--accent-amber-ink)]'
+                          : 'bg-[var(--danger-text)]'
+                      }`}
+                    />
+                    <span className="sr-only"> (has errors)</span>
+                  </>
+                ) : null}
+              </button>
+            </nav>
+
+            <div className="grid flex-1 items-start gap-5 lg:grid-cols-[minmax(380px,46%)_1fr]">
+              <div className="flex min-w-0 flex-col gap-5">
+                <section
+                  aria-labelledby="picker-heading"
+                  className={`min-w-0 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] ${
+                    mobileSection === 'builds' ? 'block' : 'hidden lg:block'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-panel-header)] px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <LayersIcon className="h-4 w-4 text-[var(--accent-amber)]" />
+                      <div className="min-w-0">
+                        <h2
+                          id="picker-heading"
+                          className="text-sm font-semibold tracking-[-0.01em] text-[var(--text-primary)]"
+                        >
+                          1. Pick builds
+                        </h2>
+                        <p className="mt-0.5 truncate text-xs text-[var(--text-secondary)]">
+                          {FORMAT_LABELS[session.sourceFormat]} ·{' '}
+                          <span className="tabular-nums">
+                            {selectedCount} of {configs.length} selected
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <label
+                      htmlFor={selectAllId}
+                      className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 rounded-md px-1.5 text-xs font-medium text-[var(--text-primary)]"
+                    >
+                      <input
+                        ref={selectAllRef}
+                        id={selectAllId}
+                        type="checkbox"
+                        checked={allSelected}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setConfigs((prev) => prev.map((cfg) => ({ ...cfg, selected: checked })));
+                        }}
+                        className="tactical-checkbox"
+                      />
+                      <span>Select all</span>
+                    </label>
+                  </div>
+
+                  {modLocale !== null ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--accent-olive-bg)] px-4 py-2 text-xs text-[var(--accent-olive)]">
+                      <span className="truncate">
+                        Mod names from{' '}
+                        <strong className="font-semibold">{modLocale.fileName}</strong> (
+                        <span className="tabular-nums">
+                          {modLocale.count.toLocaleString('en-US')}
+                        </span>{' '}
+                        {modLocale.count === 1 ? 'entry' : 'entries'} · memory only)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setModLocale(null);
+                          setAnnouncement('Cleared loaded mod locale names.');
+                        }}
+                        className="btn-press inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded border border-[var(--accent-olive-border)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      >
+                        <XIcon className="h-3 w-3" />
+                        Clear
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {session.parseWarnings.length > 0 ? (
+                    <div className="space-y-1.5 border-b border-[var(--border-subtle)] bg-[var(--warning-bg)] px-4 py-2.5 text-xs text-[var(--warning-text)]">
+                      {session.parseWarnings.map((warn, index) => (
+                        <p key={`${index}-${warn}`} className="m-0">
+                          {warn}
+                        </p>
+                      ))}
+                    </div>
+                  ) : null}
 
                   {session.builds.length > 3 ? (
-                    <search className="min-w-[160px] flex-1 sm:max-w-[230px]">
-                      <label htmlFor={filterInputId} className="sr-only">
-                        Filter weapon builds
-                      </label>
-                      <input
-                        id={filterInputId}
-                        name="buildFilter"
-                        type="search"
-                        autoComplete="off"
-                        autoCorrect="off"
-                        autoCapitalize="none"
-                        spellCheck={false}
-                        value={searchQuery}
-                        onChange={(e) => {
-                          setSearchQuery(e.target.value);
-                        }}
-                        placeholder="Search builds…"
-                        className="block min-h-[36px] w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)]"
-                      />
-                    </search>
+                    <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2">
+                      <search className="w-full">
+                        <label htmlFor={filterInputId} className="sr-only">
+                          Filter weapon builds
+                        </label>
+                        <input
+                          id={filterInputId}
+                          name="buildFilter"
+                          type="search"
+                          autoComplete="off"
+                          autoCorrect="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          value={searchQuery}
+                          onChange={(e) => {
+                            setSearchQuery(e.target.value);
+                          }}
+                          placeholder="Search builds by name, weapon, or location…"
+                          className="block min-h-[36px] w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] hover:border-[var(--border-strong)]"
+                        />
+                      </search>
+                    </div>
                   ) : null}
-                </div>
 
-                {hasInventoryBuilds ? (
-                  <div className="workbench-scroll max-h-[360px] space-y-3 overflow-y-auto p-2.5">
-                    {filteredBuilds.length === 0 ? (
-                      <p className="px-4 py-6 text-center text-xs text-[var(--text-secondary)]">
-                        No builds match “{searchQuery}”.
-                      </p>
-                    ) : (
-                      <>
-                        {filteredSavedBuilds.length > 0 ? (
-                          <div>
-                            <div className="mb-1.5 flex items-center justify-between gap-2 px-2">
-                              <h3 className="text-[11px] font-semibold tracking-wide text-[var(--text-muted)] uppercase">
-                                Saved builds{' '}
-                                <span className="tabular-nums">({filteredSavedBuilds.length})</span>
-                              </h3>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const anyUnselected = filteredSavedBuilds.some(
-                                    (b) => !(configByKey.get(b.sourceKey)?.selected ?? false),
-                                  );
-                                  setBuildsSelected(filteredSavedBuilds, anyUnselected);
-                                }}
-                                className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                              >
-                                {filteredSavedBuilds.some(
-                                  (b) => !(configByKey.get(b.sourceKey)?.selected ?? false),
-                                )
-                                  ? 'Select group'
-                                  : 'Skip group'}
-                              </button>
-                            </div>
-                            <ul
-                              aria-label="Saved weapon builds"
-                              className="m-0 list-none space-y-1.5 p-0"
-                            >
-                              {filteredSavedBuilds.map((build) => renderBuildRow(build))}
-                            </ul>
-                          </div>
-                        ) : null}
-
-                        {filteredInventoryBuilds.length > 0 ? (
-                          <div
-                            className={
-                              filteredSavedBuilds.length > 0
-                                ? 'border-t border-[var(--border-subtle)] pt-3'
-                                : ''
-                            }
-                          >
-                            <div className="mb-1.5 flex items-center justify-between gap-2 px-2">
-                              <h3 className="text-[11px] font-semibold tracking-wide text-[var(--text-muted)] uppercase">
-                                Stash &amp; equipped{' '}
-                                <span className="tabular-nums">
-                                  ({filteredInventoryBuilds.length})
-                                </span>
-                              </h3>
-                              {hasSavedBuilds ? (
+                  {hasInventoryBuilds ? (
+                    <div className="workbench-scroll max-h-[380px] space-y-3 overflow-y-auto p-2.5">
+                      {filteredBuilds.length === 0 ? (
+                        <p className="px-4 py-6 text-center text-xs text-[var(--text-secondary)]">
+                          No builds match “{searchQuery}”.
+                        </p>
+                      ) : (
+                        <>
+                          {filteredSavedBuilds.length > 0 ? (
+                            <div>
+                              <div className="mb-1.5 flex items-center justify-between gap-2 px-2">
+                                <h3 className="text-[11px] font-semibold tracking-wide text-[var(--text-muted)] uppercase">
+                                  Saved builds{' '}
+                                  <span className="tabular-nums">
+                                    ({filteredSavedBuilds.length})
+                                  </span>
+                                </h3>
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    const anyUnselected = filteredInventoryBuilds.some(
+                                    const anyUnselected = filteredSavedBuilds.some(
                                       (b) => !(configByKey.get(b.sourceKey)?.selected ?? false),
                                     );
-                                    setBuildsSelected(filteredInventoryBuilds, anyUnselected);
+                                    setBuildsSelected(filteredSavedBuilds, anyUnselected);
                                   }}
                                   className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                                 >
-                                  {filteredInventoryBuilds.some(
+                                  {filteredSavedBuilds.some(
                                     (b) => !(configByKey.get(b.sourceKey)?.selected ?? false),
                                   )
                                     ? 'Select group'
                                     : 'Skip group'}
                                 </button>
-                              ) : null}
+                              </div>
+                              <ul
+                                aria-label="Saved weapon builds"
+                                className="m-0 list-none space-y-1 p-0"
+                              >
+                                {filteredSavedBuilds.map((build) => renderBuildRow(build))}
+                              </ul>
                             </div>
-                            <ul
-                              aria-label="Stash and equipped weapons"
-                              className="m-0 list-none space-y-1.5 p-0"
+                          ) : null}
+
+                          {filteredInventoryBuilds.length > 0 ? (
+                            <div
+                              className={
+                                filteredSavedBuilds.length > 0
+                                  ? 'border-t border-[var(--border-subtle)] pt-3'
+                                  : ''
+                              }
                             >
-                              {filteredInventoryBuilds.map((build) => renderBuildRow(build))}
-                            </ul>
-                          </div>
-                        ) : null}
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  <ul
-                    aria-label="Weapon builds"
-                    className="workbench-scroll m-0 max-h-[320px] list-none space-y-1.5 overflow-y-auto p-2.5"
-                  >
-                    {filteredBuilds.length === 0 ? (
-                      <li className="px-4 py-6 text-center text-xs text-[var(--text-secondary)]">
-                        No builds match “{searchQuery}”.
-                      </li>
-                    ) : (
-                      filteredBuilds.map((build) => renderBuildRow(build))
-                    )}
-                  </ul>
-                )}
-                {customDependencies.length > 0 ? (
-                  <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5">
-                    <details className="workbench-disclosure rounded-lg border border-[var(--warning-border)] bg-[var(--bg-panel)]">
-                      <summary className="flex min-h-[40px] cursor-pointer list-none items-center justify-between gap-2 px-3 py-1.5 text-xs font-medium text-[var(--warning-text)] select-none hover:bg-[var(--bg-hover)]">
-                        <span className="inline-flex items-center gap-2">
-                          <ChevronRightIcon className="disclosure-chevron h-3.5 w-3.5 text-[var(--text-muted)]" />
-                          <span>
-                            Custom mod dependencies{' '}
-                            <span className="tabular-nums">({customDependencies.length})</span>
-                          </span>
-                        </span>
-                        <span className="text-[11px] font-normal text-[var(--text-secondary)]">
-                          Non-vanilla <code translate="no">_tpl</code> IDs
-                        </span>
-                      </summary>
-                      <div className="space-y-2.5 border-t border-[var(--border-subtle)] p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="m-0 text-xs text-[var(--text-secondary)]">
-                            Your selected builds use these custom mod parts.
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void handleCopyCustomDeps();
-                            }}
-                            className="btn-press inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
-                          >
-                            {copiedDeps === 'copied' ? (
-                              <>
-                                <CheckIcon className="h-3.5 w-3.5 text-[var(--accent-olive)]" />
-                                Copied IDs
-                              </>
-                            ) : copiedDeps === 'failed' ? (
-                              <>
-                                <AlertTriangleIcon className="h-3.5 w-3.5 text-[var(--danger-text)]" />
-                                Copy failed
-                              </>
-                            ) : (
-                              <>
-                                <ClipboardIcon className="h-3.5 w-3.5" />
-                                Copy IDs
-                              </>
-                            )}
-                          </button>
-                        </div>
-                        <ul className="workbench-scroll m-0 max-h-36 list-none space-y-1 overflow-y-auto rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2">
-                          {customDependencies.map((dep) => (
-                            <li
-                              key={dep.tplId}
-                              className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 px-1.5 py-0.5 text-xs"
-                            >
-                              <span className="min-w-0">
-                                <code translate="no" className="font-mono text-[var(--warning-text)]">
-                                  {dep.tplId}
-                                </code>
-                                {dep.resolvedFromLocale ? (
-                                  <span className="ml-2 text-[var(--text-primary)]">
-                                    {dep.displayName}
+                              <div className="mb-1.5 flex items-center justify-between gap-2 px-2">
+                                <h3 className="text-[11px] font-semibold tracking-wide text-[var(--text-muted)] uppercase">
+                                  Stash &amp; equipped{' '}
+                                  <span className="tabular-nums">
+                                    ({filteredInventoryBuilds.length})
                                   </span>
+                                </h3>
+                                {hasSavedBuilds ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const anyUnselected = filteredInventoryBuilds.some(
+                                        (b) => !(configByKey.get(b.sourceKey)?.selected ?? false),
+                                      );
+                                      setBuildsSelected(filteredInventoryBuilds, anyUnselected);
+                                    }}
+                                    className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                                  >
+                                    {filteredInventoryBuilds.some(
+                                      (b) => !(configByKey.get(b.sourceKey)?.selected ?? false),
+                                    )
+                                      ? 'Select group'
+                                      : 'Skip group'}
+                                  </button>
                                 ) : null}
-                              </span>
-                              <span className="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">
-                                {dep.buildCount} {dep.buildCount === 1 ? 'build' : 'builds'}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    </details>
+                              </div>
+                              <ul
+                                aria-label="Stash and equipped weapons"
+                                className="m-0 list-none space-y-1 p-0"
+                              >
+                                {filteredInventoryBuilds.map((build) => renderBuildRow(build))}
+                              </ul>
+                            </div>
+                          ) : null}
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <ul
+                      aria-label="Weapon builds"
+                      className="workbench-scroll m-0 max-h-[340px] list-none space-y-1 overflow-y-auto p-2.5"
+                    >
+                      {filteredBuilds.length === 0 ? (
+                        <li className="px-4 py-6 text-center text-xs text-[var(--text-secondary)]">
+                          No builds match “{searchQuery}”.
+                        </li>
+                      ) : (
+                        filteredBuilds.map((build) => renderBuildRow(build))
+                      )}
+                    </ul>
+                  )}
+
+                  {customDependencies.length > 0 ? (
+                    <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5">
+                      <details className="workbench-disclosure rounded-lg border border-[var(--warning-border)] bg-[var(--bg-panel)]">
+                        <summary className="flex min-h-[38px] cursor-pointer list-none items-center justify-between gap-2 px-3 py-1.5 text-xs font-medium text-[var(--warning-text)] select-none hover:bg-[var(--bg-hover)]">
+                          <span className="inline-flex items-center gap-2">
+                            <ChevronRightIcon className="disclosure-chevron h-3.5 w-3.5 text-[var(--text-muted)]" />
+                            <span>
+                              Custom mod parts{' '}
+                              <span className="tabular-nums">({customDependencies.length})</span>
+                            </span>
+                          </span>
+                          <span className="text-[11px] font-normal text-[var(--text-secondary)]">
+                            Non-vanilla IDs
+                          </span>
+                        </summary>
+                        <div className="space-y-2.5 border-t border-[var(--border-subtle)] p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="m-0 text-xs text-[var(--text-secondary)]">
+                              Your selected builds require these custom mod parts.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void handleCopyCustomDeps();
+                              }}
+                              className="btn-press inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
+                            >
+                              {copiedDeps === 'copied' ? (
+                                <>
+                                  <CheckIcon className="h-3.5 w-3.5 text-[var(--accent-olive)]" />
+                                  Copied IDs
+                                </>
+                              ) : copiedDeps === 'failed' ? (
+                                <>
+                                  <AlertTriangleIcon className="h-3.5 w-3.5 text-[var(--danger-text)]" />
+                                  Copy failed
+                                </>
+                              ) : (
+                                <>
+                                  <ClipboardIcon className="h-3.5 w-3.5" />
+                                  Copy IDs
+                                </>
+                              )}
+                            </button>
+                          </div>
+                          <ul className="workbench-scroll m-0 max-h-36 list-none space-y-1 overflow-y-auto rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2">
+                            {customDependencies.map((dep) => (
+                              <li
+                                key={dep.tplId}
+                                className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 px-1.5 py-0.5 text-xs"
+                              >
+                                <span className="min-w-0">
+                                  <code
+                                    translate="no"
+                                    className="font-mono text-[var(--warning-text)]"
+                                  >
+                                    {dep.tplId}
+                                  </code>
+                                  {dep.resolvedFromLocale ? (
+                                    <span className="ml-2 text-[var(--text-primary)]">
+                                      {dep.displayName}
+                                    </span>
+                                  ) : null}
+                                </span>
+                                <span className="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">
+                                  {dep.buildCount} {dep.buildCount === 1 ? 'build' : 'builds'}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </details>
+                    </div>
+                  ) : null}
+
+                  <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-panel-header)] p-3 lg:hidden">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileSection('export');
+                      }}
+                      className="btn-press flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md bg-[var(--accent-amber)] px-4 py-2 text-xs font-semibold text-[var(--accent-amber-ink)] hover:bg-[var(--accent-amber-hover)]"
+                    >
+                      <span>
+                        Continue to Export ({selectedCount}{' '}
+                        {selectedCount === 1 ? 'build' : 'builds'})
+                      </span>
+                      <ArrowRightIcon className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </section>
+
+                {activeBuild !== null && activeConfig !== null ? (
+                  <div className={mobileSection === 'customize' ? 'block' : 'hidden lg:block'}>
+                    <BuildInspector
+                      key={activeBuild.sourceKey}
+                      build={activeBuild}
+                      config={activeConfig}
+                      exportFormat={exportFormat}
+                      assortDefaults={assortDefaults}
+                      assortOverride={assortOverrides[activeBuild.sourceKey]}
+                      {...(modLocale !== null ? { customNameOverlay: modLocale.map } : {})}
+                      isDuplicateId={duplicatePresetIds.has(
+                        activeConfig.presetId.trim().toLowerCase(),
+                      )}
+                      hasEncyclopediaConflict={conflictWeaponTpls.has(activeBuild.baseWeaponTpl)}
+                      onBackToBuilds={() => {
+                        setMobileSection('builds');
+                      }}
+                      onChange={(patch) => {
+                        updateConfig(activeBuild.sourceKey, patch);
+                        if (patch.selected !== undefined) {
+                          setAnnouncement(
+                            patch.selected
+                              ? `Included ${activeConfig.name} in export.`
+                              : `Skipped ${activeConfig.name} in export.`,
+                          );
+                        }
+                      }}
+                      onAssortOverrideChange={(override) => {
+                        updateAssortOverride(activeBuild.sourceKey, override);
+                      }}
+                      onRegenerateBuildIds={() => {
+                        regenerateSingleBuildIds(activeBuild.sourceKey);
+                      }}
+                    />
                   </div>
                 ) : null}
-              </section>
+              </div>
 
-              {activeBuild !== null && activeConfig !== null ? (
-                <BuildInspector
-                  key={activeBuild.sourceKey}
-                  build={activeBuild}
-                  config={activeConfig}
+              <div
+                className={`min-w-0 lg:sticky lg:top-4 ${
+                  mobileSection === 'export' ? 'block' : 'hidden lg:block'
+                }`}
+              >
+                <ExportPreview
                   exportFormat={exportFormat}
-                  assortDefaults={assortDefaults}
-                  assortOverride={assortOverrides[activeBuild.sourceKey]}
+                  baseFilename={baseFilename}
+                  onBaseFilenameChange={setBaseFilename}
+                  includeAssortInPresetsZip={includeAssortInPresetsZip}
+                  onIncludeAssortInPresetsZipChange={setIncludeAssortInPresetsZip}
+                  includePresetsInAssortZip={includePresetsInAssortZip}
+                  onIncludePresetsInAssortZipChange={setIncludePresetsInAssortZip}
+                  conversion={conversion}
+                  assortConversion={assortConversion}
+                  wttBundleAssortConversion={wttBundleAssortConversion}
+                  assortOptions={assortOptions}
+                  customTraderId={customTraderId}
+                  useCustomTraderId={useCustomTraderId}
+                  onAssortModeChange={setAssortMode}
+                  onTraderAliasChange={setTraderAlias}
+                  onToggleCustomTraderId={setUseCustomTraderId}
+                  onCustomTraderIdChange={setCustomTraderId}
+                  onAssortDefaultsChange={setAssortDefaults}
+                  questRewardConversion={questRewardConversion}
+                  questRewardOptions={questRewardOptions}
+                  onQuestRewardOptionsChange={setQuestRewardOptions}
+                  weaponBuildConversion={weaponBuildConversion}
+                  weaponBuildOptions={weaponBuildOptions}
+                  onWeaponBuildOptionsChange={setWeaponBuildOptions}
+                  activeTab={activeTab}
+                  onTabChange={setActiveTab}
+                  onAnnounce={setAnnouncement}
                   {...(modLocale !== null ? { customNameOverlay: modLocale.map } : {})}
-                  isDuplicateId={duplicatePresetIds.has(activeConfig.presetId.trim().toLowerCase())}
-                  hasEncyclopediaConflict={conflictWeaponTpls.has(activeBuild.baseWeaponTpl)}
-                  onChange={(patch) => {
-                    updateConfig(activeBuild.sourceKey, patch);
-                    if (patch.selected !== undefined) {
-                      setAnnouncement(
-                        patch.selected
-                          ? `Included ${activeConfig.name} in export.`
-                          : `Skipped ${activeConfig.name} in export.`,
-                      );
-                    }
-                  }}
-                  onAssortOverrideChange={(override) => {
-                    updateAssortOverride(activeBuild.sourceKey, override);
-                  }}
-                  onRegenerateBuildIds={() => {
-                    regenerateSingleBuildIds(activeBuild.sourceKey);
-                  }}
                 />
-              ) : null}
+              </div>
             </div>
-
-            <ExportPreview
-              exportFormat={exportFormat}
-              onExportFormatChange={setExportFormat}
-              baseFilename={baseFilename}
-              onBaseFilenameChange={setBaseFilename}
-              includeAssortInPresetsZip={includeAssortInPresetsZip}
-              onIncludeAssortInPresetsZipChange={setIncludeAssortInPresetsZip}
-              includePresetsInAssortZip={includePresetsInAssortZip}
-              onIncludePresetsInAssortZipChange={setIncludePresetsInAssortZip}
-              conversion={conversion}
-              assortConversion={assortConversion}
-              wttBundleAssortConversion={wttBundleAssortConversion}
-              assortOptions={assortOptions}
-              customTraderId={customTraderId}
-              useCustomTraderId={useCustomTraderId}
-              onAssortModeChange={setAssortMode}
-              onTraderAliasChange={setTraderAlias}
-              onToggleCustomTraderId={setUseCustomTraderId}
-              onCustomTraderIdChange={setCustomTraderId}
-              onAssortDefaultsChange={setAssortDefaults}
-              questRewardConversion={questRewardConversion}
-              questRewardOptions={questRewardOptions}
-              onQuestRewardOptionsChange={setQuestRewardOptions}
-              weaponBuildConversion={weaponBuildConversion}
-              weaponBuildOptions={weaponBuildOptions}
-              onWeaponBuildOptionsChange={setWeaponBuildOptions}
-              activeTab={activeTab}
-              onTabChange={setActiveTab}
-              onAnnounce={setAnnouncement}
-              {...(modLocale !== null ? { customNameOverlay: modLocale.map } : {})}
-            />
           </div>
         )}
       </main>
