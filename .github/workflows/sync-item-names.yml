@@ -1,0 +1,97 @@
+name: Sync Item Names
+
+on:
+  schedule:
+    # Monthly on the 1st at 06:00 UTC
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: sync-item-names
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Refresh Offline Item Names (PR Only)
+    if: github.repository == 'TerribleTurtle/spt-preset-exporter' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync item names from Tarkov.dev
+        run: npm run sync:names
+
+      - name: Check for itemNames.json diff
+        id: diff
+        run: |
+          if git diff --quiet -- src/data/itemNames.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "itemNames.json is already up to date."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify typecheck, lint, tests, build & CSP compliance
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          npm run typecheck && npm run lint && npm test -- --run && npm run build
+          shopt -s failglob
+          css_files=(dist/assets/*.css)
+          if grep -q "data:" "${css_files[@]}"; then
+            echo "::error::Found inlined data: URI in built CSS."
+            exit 1
+          fi
+
+      - name: Open or update Pull Request
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          branch="chore/sync-item-names"
+          summary="$(git diff --shortstat -- src/data/itemNames.json)"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$branch"
+          git add -- src/data/itemNames.json
+          git commit -m "Refresh offline Tarkov item short names"
+
+          gh auth setup-git --hostname github.com --force
+          git push --force origin "HEAD:refs/heads/$branch"
+
+          open_prs="$(gh pr list --head "$branch" --base main --state open --json number,headRepositoryOwner --jq "[.[] | select(.headRepositoryOwner.login == \"$GITHUB_REPOSITORY_OWNER\")] | length")"
+          if [ "$open_prs" -eq 0 ]; then
+            gh pr create \
+              --base main \
+              --head "$branch" \
+              --title "Refresh offline Tarkov item short names" \
+              --body "Automated refresh of \`src/data/itemNames.json\` from \`https://json.tarkov.dev/regular/items_en\` (\`<24-hex-id> ShortName\` entries only).
+
+          - Diff: ${summary}
+          - Verified in workflow: \`npm run typecheck && npm run lint && npm test -- --run && npm run build\` plus strict CSS CSP check.
+          - Review the diff before merging to \`main\`."
+          else
+            echo "Updated existing open PR on branch $branch."
+          fi

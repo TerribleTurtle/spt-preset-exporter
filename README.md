@@ -38,6 +38,8 @@ Refresh `src/data/itemNames.json` from Tarkov.dev's public static JSON endpoint 
 npm run sync:names
 ```
 
+GitHub Actions (`.github/workflows/sync-item-names.yml`) also runs this on the 1st of each month (or manually via **Run workflow**) and opens a Pull Request only when `src/data/itemNames.json` changes.
+
 ## Deploying to Cloudflare Workers Static Assets
 
 This repo deploys as a pure static site using Cloudflare Workers Static Assets (`wrangler.jsonc` + `public/_headers`, with zero Worker runtime code):
