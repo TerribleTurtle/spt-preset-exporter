@@ -1490,6 +1490,32 @@ export function ExportPreview({
           </pre>
         )}
       </div>
+
+      {hasOutput ? (
+        <div className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2 text-[11px] leading-relaxed text-[var(--text-muted)]">
+          <p className="m-0">
+            Working on this mod locally?{' '}
+            <a
+              href="https://github.com/TerribleTurtle/spt-id-lens"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-2 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+            >
+              SPT ID Lens
+            </a>{' '}
+            adds inline names and stats to exported JSON in VS Code, and{' '}
+            <a
+              href="https://github.com/TerribleTurtle/spt-data-diff"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-2 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+            >
+              SPT Data Diff
+            </a>{' '}
+            checks exported IDs for breaking changes across SPT updates.
+          </p>
+        </div>
+      ) : null}
     </section>
   );
 }

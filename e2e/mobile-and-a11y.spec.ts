@@ -88,7 +88,7 @@ test.describe('Responsive mobile layout, accessibility, focus restoration, and C
       // Load 2 mod files to verify multi-file olive banner + updated More popover do not overflow
       const [localeChooser] = await Promise.all([
         page.waitForEvent('filechooser'),
-        page.getByRole('button', { name: /Load mod en\.json…/u }).click(),
+        page.getByRole('button', { name: /Load mod IDs…/u }).click(),
       ]);
       await localeChooser.setFiles([
         {
@@ -385,12 +385,23 @@ test.describe('Responsive mobile layout, accessibility, focus restoration, and C
     // Footer links have exact href, target="_blank", and rel="noopener noreferrer"
     const footerNav = page.locator('footer nav[aria-label="Project links"]');
     const expectedFooterLinks = [
+      { name: 'SPT ID Lens', href: 'https://github.com/TerribleTurtle/spt-id-lens' },
+      { name: 'SPT Data Diff', href: 'https://github.com/TerribleTurtle/spt-data-diff' },
       { name: 'terribleturtles.dev', href: 'https://terribleturtles.dev' },
       { name: 'GitHub', href: 'https://github.com/TerribleTurtle/spt-preset-exporter' },
       { name: 'Ko-fi', href: 'https://ko-fi.com/terribleturtles' },
     ];
     for (const linkInfo of expectedFooterLinks) {
       const link = footerNav.getByRole('link', { name: linkInfo.name });
+      await expect(link).toHaveAttribute('href', linkInfo.href);
+      await expect(link).toHaveAttribute('target', '_blank');
+      await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    }
+
+    // Export panel companion links for SPT ID Lens & SPT Data Diff
+    const output = page.locator('section[aria-labelledby="output-heading"]');
+    for (const linkInfo of expectedFooterLinks.slice(0, 2)) {
+      const link = output.getByRole('link', { name: linkInfo.name });
       await expect(link).toHaveAttribute('href', linkInfo.href);
       await expect(link).toHaveAttribute('target', '_blank');
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer');

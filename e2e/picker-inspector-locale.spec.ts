@@ -108,9 +108,17 @@ test.describe('Picker groups, inspector options, attachment tree, and mod locale
     await expect(inspector.getByText('Custom part')).toBeVisible();
     await expect(inspector).toContainText('69ee0000aaaa111122220001');
 
-    // Expand Custom mod parts (3) disclosure + Copy IDs
+    // Expand Custom mod parts (3) disclosure + inline Load mod IDs shortcut, SPT ID Lens tip, & Copy IDs
     await picker.locator('summary', { hasText: 'Custom mod parts' }).click();
     await expect(picker).toContainText('Custom mod parts (3)');
+    await expect(picker.getByRole('button', { name: 'Load mod IDs…' })).toBeVisible();
+    const idLensDrawerLink = picker.getByRole('link', { name: 'SPT ID Lens' });
+    await expect(idLensDrawerLink).toHaveAttribute(
+      'href',
+      'https://github.com/TerribleTurtle/spt-id-lens',
+    );
+    await expect(idLensDrawerLink).toHaveAttribute('target', '_blank');
+    await expect(idLensDrawerLink).toHaveAttribute('rel', 'noopener noreferrer');
     await picker.getByRole('button', { name: 'Copy IDs' }).click();
     await expect(picker.getByRole('button', { name: 'Copied IDs' })).toBeVisible();
 
@@ -126,13 +134,13 @@ test.describe('Picker groups, inspector options, attachment tree, and mod locale
     await inspector.locator('summary', { hasText: 'Parts list' }).click();
     await expect(inspector).toContainText('69ee0000aaaa111122220002');
 
-    // More -> Load mod en.json...
+    // More -> Load mod IDs...
     const moreButton = page.getByRole('button', { name: 'More' });
     await expect(moreButton.locator('span.rounded-full')).toHaveCount(0);
     await moreButton.click();
     const [localeChooser] = await Promise.all([
       page.waitForEvent('filechooser'),
-      page.getByRole('button', { name: /Load mod en\.json…/u }).click(),
+      page.locator('header').getByRole('button', { name: /Load mod IDs…/u }).click(),
     ]);
     await localeChooser.setFiles(MOD_LOCALE_PATH);
 
@@ -359,7 +367,7 @@ test.describe('Picker groups, inspector options, attachment tree, and mod locale
     await moreButton.click();
     const [firstChooser] = await Promise.all([
       page.waitForEvent('filechooser'),
-      page.getByRole('button', { name: /Load mod en\.json…/u }).click(),
+      page.getByRole('button', { name: /Load mod IDs…/u }).click(),
     ]);
     await firstChooser.setFiles([
       { name: 'wtt-weapons.jsonc', mimeType: 'application/json', buffer: Buffer.from(wttJsonc) },
@@ -378,21 +386,20 @@ test.describe('Picker groups, inspector options, attachment tree, and mod locale
     await picker.getByRole('button', { name: /MK18 Mod 1 \(Primary\)/u }).click();
     await expect(inspector.getByLabel('Preset name')).toHaveValue('MK18 Mod 1 (Primary)');
 
-    // Cumulative merge: add a 3rd locale file for the custom muzzle without losing previous files
+    // Cumulative merge: add a 3rd locale file via the inline Custom mod parts button without losing previous files
     const extraLocaleJson = JSON.stringify({
       [`${CUSTOM_MUZZLE_TPL} ShortName`]: 'SureFire RC2',
     });
-    await moreButton.click();
+    await picker.locator('summary', { hasText: 'Custom mod parts' }).click();
     const [secondChooser] = await Promise.all([
       page.waitForEvent('filechooser'),
-      page.getByRole('button', { name: /Add mod en\.json…/u }).click(),
+      picker.getByRole('button', { name: 'Add mod IDs…' }).click(),
     ]);
     await secondChooser.setFiles([
       { name: 'extra-en.json', mimeType: 'application/json', buffer: Buffer.from(extraLocaleJson) },
     ]);
 
     await expect(picker).toContainText('Mod names from 3 files (3 entries · 2 weapons · memory only)');
-    await picker.locator('summary', { hasText: 'Custom mod parts' }).click();
     await expect(picker).toContainText('SureFire RC2');
     await expect(picker.getByRole('button', { name: /Custom 2011 \(Stash\)/u })).toBeVisible();
 
@@ -474,7 +481,7 @@ test.describe('Picker groups, inspector options, attachment tree, and mod locale
     await moreButton.click();
     const [chooser] = await Promise.all([
       page.waitForEvent('filechooser'),
-      page.getByRole('button', { name: /Load mod en\.json…/u }).click(),
+      page.getByRole('button', { name: /Load mod IDs…/u }).click(),
     ]);
     await chooser.setFiles([
       { name: 'a-variant.json', mimeType: 'application/json', buffer: Buffer.from(variantOnlyJson) },

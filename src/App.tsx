@@ -1331,12 +1331,12 @@ export function App() {
                         <FileCodeIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                         <span className="min-w-0">
                           <span className="block">
-                            {modLocale !== null ? 'Add' : 'Load'} mod{' '}
-                            <span translate="no">en.json</span>…
+                            {modLocale !== null ? 'Add' : 'Load'} mod IDs…
                           </span>
                           <span className="block text-[11px] font-normal text-[var(--text-muted)]">
-                            <span translate="no">.jsonc</span> · <span translate="no">.sptids</span>{' '}
-                            · WTT
+                            <span translate="no">en.json</span> ·{' '}
+                            <span translate="no">.jsonc</span> ·{' '}
+                            <span translate="no">.sptids</span> · WTT
                           </span>
                         </span>
                       </span>
@@ -1902,31 +1902,58 @@ export function App() {
                             <p className="m-0 text-xs text-[var(--text-secondary)]">
                               Your selected builds require these custom mod parts.
                             </p>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void handleCopyCustomDeps();
-                              }}
-                              className="btn-press inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
-                            >
-                              {copiedDeps === 'copied' ? (
-                                <>
-                                  <CheckIcon className="h-3.5 w-3.5 text-[var(--accent-olive)]" />
-                                  Copied IDs
-                                </>
-                              ) : copiedDeps === 'failed' ? (
-                                <>
-                                  <AlertTriangleIcon className="h-3.5 w-3.5 text-[var(--danger-text)]" />
-                                  Copy failed
-                                </>
-                              ) : (
-                                <>
-                                  <ClipboardIcon className="h-3.5 w-3.5" />
-                                  Copy IDs
-                                </>
-                              )}
-                            </button>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  localeInputRef.current?.click();
+                                }}
+                                className="btn-press inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-[var(--accent-amber-border)] bg-[var(--accent-amber-bg)] px-2.5 py-1 text-xs font-medium text-[var(--accent-amber)] hover:border-[var(--accent-amber)]"
+                              >
+                                <FileCodeIcon className="h-3.5 w-3.5" />
+                                {modLocale !== null ? 'Add mod IDs…' : 'Load mod IDs…'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void handleCopyCustomDeps();
+                                }}
+                                className="btn-press inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
+                              >
+                                {copiedDeps === 'copied' ? (
+                                  <>
+                                    <CheckIcon className="h-3.5 w-3.5 text-[var(--accent-olive)]" />
+                                    Copied IDs
+                                  </>
+                                ) : copiedDeps === 'failed' ? (
+                                  <>
+                                    <AlertTriangleIcon className="h-3.5 w-3.5 text-[var(--danger-text)]" />
+                                    Copy failed
+                                  </>
+                                ) : (
+                                  <>
+                                    <ClipboardIcon className="h-3.5 w-3.5" />
+                                    Copy IDs
+                                  </>
+                                )}
+                              </button>
+                            </div>
                           </div>
+                          <p className="m-0 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                            Load mod <code translate="no">en.json(c)</code>, WTT{' '}
+                            <code translate="no">CustomItems</code>, or a{' '}
+                            <code translate="no">.sptids.jsonc</code> exported from your installed
+                            mods with{' '}
+                            <a
+                              href="https://github.com/TerribleTurtle/spt-id-lens"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-2 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+                            >
+                              SPT ID Lens
+                            </a>{' '}
+                            to name parts and detect stripped custom stash weapons.
+                          </p>
                           <ul className="workbench-scroll m-0 max-h-36 list-none space-y-1 overflow-y-auto rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2">
                             {customDependencies.map((dep) => (
                               <li
@@ -2069,6 +2096,28 @@ export function App() {
           </div>
 
           <nav aria-label="Project links" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <a
+              href="https://github.com/TerribleTurtle/spt-id-lens"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+            >
+              SPT ID Lens
+            </a>
+            <span aria-hidden="true" className="text-[var(--border-strong)]">
+              ·
+            </span>
+            <a
+              href="https://github.com/TerribleTurtle/spt-data-diff"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+            >
+              SPT Data Diff
+            </a>
+            <span aria-hidden="true" className="text-[var(--border-strong)]">
+              ·
+            </span>
             <a
               href="https://terribleturtles.dev"
               target="_blank"
