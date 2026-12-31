@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: SPT Preset Exporter (live web app)
+    url: https://spt-presets.terribleturtles.dev
+    about: Export a clean single-gun Weapon Builds JSON sample in your browser before filing a bug report.

@@ -1,0 +1,50 @@
+name: Feature request
+description: Suggest a new export format, SPT/WTT schema update, or UI improvement
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea for a new export format, mod schema, or workflow improvement? Share the details below.
+        Note that **SPT Preset Exporter** stays 100% browser-local (zero network requests) and ships zero BSG game assets.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to be able to do?
+      description: Describe the modding workflow or problem this would solve.
+      placeholder: When building an SPT mod, I want to...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: target
+    attributes:
+      label: Target SPT / mod ecosystem
+      options:
+        - SPT 4.x / 5.0
+        - SPT 3.11
+        - WTT-CommonLib
+        - SPT Profile Editor
+        - General / UI
+    validations:
+      required: false
+
+  - type: textarea
+    id: example_json
+    attributes:
+      label: Clean gun preset or target JSON example (optional)
+      description: Paste a clean single-gun build or an example of the target mod JSON schema you want exported.
+      placeholder: |
+        {
+          "example": "desired output format"
+        }
+      render: json
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Extra context or references (optional)
+      description: Links to SPT server models, WTT-CommonLib services, or mod docs are super helpful.

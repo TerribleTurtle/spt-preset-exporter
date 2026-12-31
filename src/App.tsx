@@ -250,6 +250,9 @@ const EXPORT_FORMAT_OPTIONS: readonly {
   { id: 'weapon-builds', label: 'Weapon Builds' },
 ];
 
+const GITHUB_REPO_URL = 'https://github.com/TerribleTurtle/spt-preset-exporter';
+const GITHUB_ISSUES_URL = `${GITHUB_REPO_URL}/issues`;
+
 export function App() {
   const [session, setSession] = useState<LoadedSession | null>(null);
   const [configs, setConfigs] = useState<readonly PresetExportConfig[]>([]);
@@ -1270,7 +1273,7 @@ export function App() {
           {session !== null ? (
             <div className="flex shrink-0 items-center gap-2">
               <a
-                href="https://github.com/TerribleTurtle/spt-preset-exporter"
+                href={GITHUB_REPO_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hidden min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-transparent px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)] md:inline-flex"
@@ -1384,6 +1387,21 @@ export function App() {
 
                     <div className="my-1 border-t border-[var(--border-subtle)]" />
 
+                    <a
+                      href={GITHUB_ISSUES_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                      }}
+                      className="flex min-h-[38px] w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+                    >
+                      <GitHubIcon className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                      Report issue / request feature
+                    </a>
+
+                    <div className="my-1 border-t border-[var(--border-subtle)]" />
+
                     <button
                       type="button"
                       onClick={handleClear}
@@ -1398,7 +1416,7 @@ export function App() {
             </div>
           ) : (
             <a
-              href="https://github.com/TerribleTurtle/spt-preset-exporter"
+              href={GITHUB_REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
@@ -1432,7 +1450,21 @@ export function App() {
           >
             <div className="flex items-start gap-2.5">
               <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{loadError}</span>
+              <div className="min-w-0 space-y-1">
+                <p className="m-0">{loadError}</p>
+                <p className="m-0 text-[11px] text-[var(--danger-text)]/85">
+                  Think this file should load?{' '}
+                  <a
+                    href={GITHUB_ISSUES_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded font-medium underline underline-offset-2 transition-colors hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+                  >
+                    Report an issue on GitHub
+                  </a>{' '}
+                  with a clean single-gun JSON sample instead of your full profile.
+                </p>
+              </div>
             </div>
             <button
               type="button"
@@ -1551,12 +1583,21 @@ export function App() {
                 <p className="m-0">
                   Open source (MIT) —{' '}
                   <a
-                    href="https://github.com/TerribleTurtle/spt-preset-exporter"
+                    href={GITHUB_REPO_URL}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
                   >
-                    view the source, report issues, or fork it on GitHub
+                    view the source on GitHub
+                  </a>{' '}
+                  or{' '}
+                  <a
+                    href={GITHUB_ISSUES_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+                  >
+                    report an issue or request a feature
                   </a>
                   .
                 </p>
@@ -2266,12 +2307,23 @@ export function App() {
               ·
             </span>
             <a
-              href="https://github.com/TerribleTurtle/spt-preset-exporter"
+              href={GITHUB_REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
             >
               Open source (MIT)
+            </a>
+            <span aria-hidden="true" className="text-[var(--border-strong)]">
+              ·
+            </span>
+            <a
+              href={GITHUB_ISSUES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+            >
+              Report an issue
             </a>
             <span aria-hidden="true" className="text-[var(--border-strong)]">
               ·

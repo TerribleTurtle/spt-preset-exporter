@@ -65,6 +65,13 @@ test.describe('Intake, paste dialog, drag-drop, and multi-file merge', () => {
     });
     const alert = page.locator('main [role="alert"]');
     await expect(alert).toBeVisible();
+    const alertIssueLink = alert.getByRole('link', { name: 'Report an issue on GitHub' });
+    await expect(alertIssueLink).toHaveAttribute(
+      'href',
+      'https://github.com/TerribleTurtle/spt-preset-exporter/issues',
+    );
+    await expect(alertIssueLink).toHaveAttribute('target', '_blank');
+    await expect(alertIssueLink).toHaveAttribute('rel', 'noopener noreferrer');
     await alert.getByRole('button', { name: 'Dismiss error' }).click();
     await expect(alert).toBeHidden();
   });

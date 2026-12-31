@@ -1,0 +1,80 @@
+name: Bug report
+description: Report a parsing, export, SPT/WTT schema, or UI issue
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug!
+        **Privacy tip:** Please do **not** attach your full SPT profile JSON. Instead, export a single clean weapon build via **Export as → Weapon Builds** (which strips stash metadata and loaded ammo) or paste a minimal single-build JSON snippet below.
+
+  - type: dropdown
+    id: spt_version
+    attributes:
+      label: SPT version
+      description: Which SPT version are you targeting?
+      options:
+        - SPT 4.x
+        - SPT 5.0
+        - SPT 3.11
+        - Not sure / N/A
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / export format
+      description: Where did the issue happen?
+      options:
+        - Profile or file import
+        - Weapon Presets (ItemPresets + Locale)
+        - Trader Assort (WTT CustomAssortSchemes / assort.json)
+        - Quest Rewards
+        - Weapon Builds
+        - WTT .zip bundle
+        - Mod IDs / custom weapons
+        - UI / mobile / accessibility
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened vs. what you expected
+      description: Describe the issue and any error messages you saw.
+      placeholder: Expected the exported JSON to..., but instead...
+    validations:
+      required: true
+
+  - type: textarea
+    id: sample_json
+    attributes:
+      label: Clean gun preset or minimal JSON sample (optional)
+      description: Paste a clean single-gun Weapon Builds export (or a minimal sanitized snippet) that reproduces the issue. Avoid pasting full profile files.
+      placeholder: |
+        {
+          "Id": "...",
+          "Name": "Example M4A1",
+          "Root": "...",
+          "Items": []
+        }
+      render: json
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce (optional)
+      placeholder: |
+        1. Load the sample JSON above
+        2. Switch Export as to ...
+        3. Click ...
+
+  - type: input
+    id: mods
+    attributes:
+      label: Related mods or versions (optional)
+      description: Mention WTT-CommonLib or any custom weapon/attachment mods involved.
+      placeholder: e.g. WTT-CommonLib 4.0.x, custom weapon mod

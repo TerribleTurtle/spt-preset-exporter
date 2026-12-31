@@ -74,11 +74,12 @@ Shipped milestones, verified SPT/WTT schema references, and explicitly out-of-sc
 
 ## Contributing
 
-This project is open source under the [MIT License](LICENSE). Bug reports, schema fixes, and pull requests are welcome:
+This project is open source under the [MIT License](LICENSE). Bug reports, feature requests, schema fixes, and pull requests are welcome via [GitHub Issues](https://github.com/TerribleTurtle/spt-preset-exporter/issues):
 
-1. Fork the repository and run `npm install && npm run dev` to test locally.
-2. Run the full verification suite (`npm run typecheck && npm run lint && npm test -- --run && npm run build && npm run test:e2e`) before opening a PR.
-3. Keep the app 100% browser-local (zero runtime network requests and no bundled game assets).
+1. When filing a bug report, avoid attaching a full SPT profile — export a clean single-gun build via **Export as → Weapon Builds** (or paste a minimal JSON sample) instead.
+2. Fork the repository and run `npm install && npm run dev` to test locally.
+3. Run the full verification suite (`npm run typecheck && npm run lint && npm test -- --run && npm run build && npm run test:e2e`) before opening a PR.
+4. Keep the app 100% browser-local (zero runtime network requests and no bundled game assets).
 
 ## How this is built
 

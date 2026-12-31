@@ -388,15 +388,26 @@ test.describe('Responsive mobile layout, accessibility, focus restoration, and C
     await expect(headerSourceLink).toHaveAttribute('target', '_blank');
     await expect(headerSourceLink).toHaveAttribute('rel', 'noopener noreferrer');
 
-    const landingSourceLink = page
-      .locator('section[aria-labelledby="intake-heading"]')
-      .getByRole('link', { name: 'view the source, report issues, or fork it on GitHub' });
+    const landingCard = page.locator('section[aria-labelledby="intake-heading"]');
+    const landingSourceLink = landingCard.getByRole('link', {
+      name: 'view the source on GitHub',
+    });
     await expect(landingSourceLink).toHaveAttribute(
       'href',
       'https://github.com/TerribleTurtle/spt-preset-exporter',
     );
     await expect(landingSourceLink).toHaveAttribute('target', '_blank');
     await expect(landingSourceLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    const landingIssuesLink = landingCard.getByRole('link', {
+      name: 'report an issue or request a feature',
+    });
+    await expect(landingIssuesLink).toHaveAttribute(
+      'href',
+      'https://github.com/TerribleTurtle/spt-preset-exporter/issues',
+    );
+    await expect(landingIssuesLink).toHaveAttribute('target', '_blank');
+    await expect(landingIssuesLink).toHaveAttribute('rel', 'noopener noreferrer');
 
     // Polite live region announces sample load
     await page.getByRole('button', { name: 'Try a sample' }).click();
@@ -405,7 +416,7 @@ test.describe('Responsive mobile layout, accessibility, focus restoration, and C
       'Loaded 3 weapon builds from sample-spt-profile.json.',
     );
 
-    // Desktop workbench header keeps a subtle Source link
+    // Desktop workbench header keeps a subtle Source link, and More menu links to Issues
     const workbenchHeaderSourceLink = page.locator('header').getByRole('link', { name: 'Source' });
     await expect(workbenchHeaderSourceLink).toHaveAttribute(
       'href',
@@ -414,6 +425,17 @@ test.describe('Responsive mobile layout, accessibility, focus restoration, and C
     await expect(workbenchHeaderSourceLink).toHaveAttribute('target', '_blank');
     await expect(workbenchHeaderSourceLink).toHaveAttribute('rel', 'noopener noreferrer');
 
+    const moreBtn = page.getByRole('button', { name: 'More' });
+    await moreBtn.click();
+    const moreIssuesLink = page.getByRole('link', { name: 'Report issue / request feature' });
+    await expect(moreIssuesLink).toHaveAttribute(
+      'href',
+      'https://github.com/TerribleTurtle/spt-preset-exporter/issues',
+    );
+    await expect(moreIssuesLink).toHaveAttribute('target', '_blank');
+    await expect(moreIssuesLink).toHaveAttribute('rel', 'noopener noreferrer');
+    await page.keyboard.press('Escape');
+
     // Footer links have exact href, target="_blank", and rel="noopener noreferrer"
     const footerNav = page.locator('footer nav[aria-label="Project links"]');
     const expectedFooterLinks = [
@@ -421,6 +443,10 @@ test.describe('Responsive mobile layout, accessibility, focus restoration, and C
       { name: 'SPT Data Diff', href: 'https://github.com/TerribleTurtle/spt-data-diff' },
       { name: 'terribleturtles.dev', href: 'https://terribleturtles.dev' },
       { name: 'Open source (MIT)', href: 'https://github.com/TerribleTurtle/spt-preset-exporter' },
+      {
+        name: 'Report an issue',
+        href: 'https://github.com/TerribleTurtle/spt-preset-exporter/issues',
+      },
       { name: 'Ko-fi', href: 'https://ko-fi.com/terribleturtles' },
     ];
     for (const linkInfo of expectedFooterLinks) {
