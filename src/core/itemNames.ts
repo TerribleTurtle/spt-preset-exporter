@@ -42,6 +42,7 @@ const MAX_LOCALE_BYTES = 50 * 1024 * 1024;
 const PLAIN_TPL_KEY_RE = /^([0-9a-f]{24})$/i;
 const SHORT_NAME_KEY_RE = /^([0-9a-f]{24}) ShortName$/i;
 const FULL_NAME_KEY_RE = /^([0-9a-f]{24}) Name$/i;
+const LOCALE_CODE_KEY_RE = /^[a-z]{2,3}(?:[-_][a-z0-9]{2,4})?$/i;
 
 export function getBundledItemCount(): number {
   return BUNDLED_LOOKUP.size;
@@ -349,8 +350,43 @@ export function parseModLocaleJson(
   const weaponTplSet = new Set<string>();
   const pendingCloneChecks: Array<readonly [string, string]> = [];
 
+  function extractLocaleValue(id: string, localeVal: unknown): {
+    readonly matchedShort: boolean;
+    readonly matchedName: boolean;
+    readonly matchedAny: boolean;
+  } {
+    if (typeof localeVal === 'string') {
+      const clean = localeVal.trim();
+      if (clean.length > 0) {
+        plainNames.set(id, clean);
+        return { matchedShort: false, matchedName: false, matchedAny: true };
+      }
+      return { matchedShort: false, matchedName: false, matchedAny: false };
+    }
+    if (!isRecord(localeVal)) {
+      return { matchedShort: false, matchedName: false, matchedAny: false };
+    }
+    const locParentId = readOwnNonEmptyString(localeVal, ['parentId', 'ParentId', 'ParentID']);
+    if (locParentId !== undefined && isFirearmParentId(locParentId)) {
+      weaponTplSet.add(id);
+    }
+    const locShort = readOwnNonEmptyString(localeVal, ['shortName', 'ShortName']);
+    const locName = readOwnNonEmptyString(localeVal, ['name', 'Name']);
+    if (locShort !== undefined) {
+      shortNames.set(id, locShort);
+    }
+    if (locName !== undefined) {
+      fullNames.set(id, locName);
+    }
+    return {
+      matchedShort: locShort !== undefined,
+      matchedName: locName !== undefined,
+      matchedAny: locShort !== undefined || locName !== undefined,
+    };
+  }
+
   function extractFromObjectEntry(id: string, entry: Record<string, unknown>): void {
-    const parentId = readOwnNonEmptyString(entry, ['parentId', 'ParentId']);
+    const parentId = readOwnNonEmptyString(entry, ['parentId', 'ParentId', 'ParentID']);
     const cloneTpl = readOwnNonEmptyString(entry, ['itemTplToClone', 'ItemTplToClone']);
 
     if (parentId !== undefined && isFirearmParentId(parentId)) {
@@ -364,33 +400,20 @@ export function parseModLocaleJson(
     }
 
     // WTT CustomItems locales.en ({ name, shortName } or string)
+    let localeResult = { matchedShort: false, matchedName: false, matchedAny: false };
     const rawLocales = readOwnProp(entry, ['locales', 'Locales']);
     if (isRecord(rawLocales)) {
       const enLocale = readOwnProp(rawLocales, ['en', 'EN', 'En']);
-      if (typeof enLocale === 'string') {
-        const cleanEn = enLocale.trim();
-        if (cleanEn.length > 0) {
-          plainNames.set(id, cleanEn);
-        }
-      } else if (isRecord(enLocale)) {
-        const enShort = readOwnNonEmptyString(enLocale, ['shortName', 'ShortName']);
-        const enName = readOwnNonEmptyString(enLocale, ['name', 'Name']);
-        if (enShort !== undefined) {
-          shortNames.set(id, enShort);
-        }
-        if (enName !== undefined) {
-          fullNames.set(id, enName);
-        }
-      }
+      localeResult = extractLocaleValue(id, enLocale);
     }
 
     // .sptids v1 { name, shortName?, kind?, description?, parentId? }
     const directShort = readOwnNonEmptyString(entry, ['shortName', 'ShortName']);
     const directName = readOwnNonEmptyString(entry, ['name', 'Name']);
-    if (directShort !== undefined && !shortNames.has(id)) {
+    if (directShort !== undefined && !localeResult.matchedShort) {
       shortNames.set(id, directShort);
     }
-    if (directName !== undefined && !fullNames.has(id)) {
+    if (directName !== undefined && !localeResult.matchedName) {
       fullNames.set(id, directName);
     }
 
@@ -399,9 +422,55 @@ export function parseModLocaleJson(
     if (newName !== undefined) {
       fallbackNames.set(id, newName);
     }
+
+    // Legacy SPT ID Highlighter per-ID locale map: { "<id>": { "en": { "Name": "...", "ShortName": "..." } } }
+    if (
+      !localeResult.matchedAny &&
+      directShort === undefined &&
+      directName === undefined &&
+      newName === undefined
+    ) {
+      const directEn = readOwnProp(entry, ['en', 'EN', 'En']);
+      if (!extractLocaleValue(id, directEn).matchedAny) {
+        for (const [subKey, subVal] of Object.entries(entry)) {
+          if (LOCALE_CODE_KEY_RE.test(subKey) && extractLocaleValue(id, subVal).matchedAny) {
+            break;
+          }
+        }
+      }
+    }
   }
 
   function scanRecord(record: Record<string, unknown>, allowWrapperContainers: boolean): void {
+    // Legacy SPT ID Highlighter top-level locale blocks: { "en": { "<id>": ... } }
+    // Scan non-en locales first and en last so English takes precedence.
+    if (allowWrapperContainers && !Object.hasOwn(record, 'schemaVersion')) {
+      const nonEnBlocks: Record<string, unknown>[] = [];
+      const enBlocks: Record<string, unknown>[] = [];
+      for (const [key, value] of Object.entries(record)) {
+        if (
+          key === 'entries' ||
+          key === 'items' ||
+          key === 'ids' ||
+          !isRecord(value) ||
+          !LOCALE_CODE_KEY_RE.test(key)
+        ) {
+          continue;
+        }
+        if (key.toLowerCase() === 'en') {
+          enBlocks.push(value);
+        } else {
+          nonEnBlocks.push(value);
+        }
+      }
+      for (const block of nonEnBlocks) {
+        scanRecord(block, false);
+      }
+      for (const block of enBlocks) {
+        scanRecord(block, false);
+      }
+    }
+
     for (const [key, value] of Object.entries(record)) {
       if (typeof value === 'string') {
         const cleanValue = value.trim();

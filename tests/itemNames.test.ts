@@ -144,6 +144,68 @@ describe('parseModLocaleJson', () => {
     expect(parsed.weaponTpls).toEqual([CUSTOM_RIFLE, CUSTOM_REVOLVER]);
   });
 
+  it('parses legacy SPT ID Highlighter .sptids per-ID locale maps and top-level locale blocks with ParentID', () => {
+    const LOCKPICK = '6622c28aed7e3bc72e301e22';
+    const LEGACY_RIFLE = '662400eb756ca8948fe64fe8';
+    const TOP_LOCALE_GUN = '662400eb756ca8948fe64fe9';
+    const TOP_LOCALE_PART = '662400eb756ca8948fe64fea';
+
+    // Exact shape used by real legacy .sptids files (e.g. SkillsExtended)
+    const perIdLocaleMap = JSON.stringify({
+      [LOCKPICK]: {
+        en: {
+          Name: 'Lockpick set',
+          ShortName: 'Lockpick',
+          Type: 'ITEM',
+          Weight: 0.5,
+          Description: 'Used for picking locks',
+        },
+      },
+      [LEGACY_RIFLE]: {
+        fr: {
+          Name: 'Fusil Custom FR',
+          ShortName: 'Fusil FR',
+        },
+        en: {
+          Name: 'Custom Legacy Rifle',
+          ShortName: 'Legacy AR',
+          ParentID: '5447b5f14bdc2d61278b4567',
+        },
+      },
+    });
+
+    const parsedPerId = parseModLocaleJson(perIdLocaleMap);
+    expect(parsedPerId.ok).toBe(true);
+    if (!parsedPerId.ok) return;
+    expect(parsedPerId.count).toBe(2);
+    expect(parsedPerId.map[LOCKPICK]).toBe('Lockpick');
+    expect(parsedPerId.map[LEGACY_RIFLE]).toBe('Legacy AR');
+    expect(parsedPerId.weaponTpls).toEqual([LEGACY_RIFLE]);
+
+    // Top-level locale-keyed legacy .sptids block (en takes precedence over other locales)
+    const topLocaleBlock = JSON.stringify({
+      ru: {
+        [TOP_LOCALE_GUN]: { Name: 'Russian Name', ShortName: 'RU Gun' },
+      },
+      en: {
+        [TOP_LOCALE_GUN]: {
+          Name: 'English Full Gun',
+          ShortName: 'EN Gun',
+          ParentID: '5447b5cf4bdc2d65278b4567',
+        },
+        [`${TOP_LOCALE_PART} ShortName`]: 'EN Part',
+      },
+    });
+
+    const parsedTopLocale = parseModLocaleJson(topLocaleBlock);
+    expect(parsedTopLocale.ok).toBe(true);
+    if (!parsedTopLocale.ok) return;
+    expect(parsedTopLocale.count).toBe(2);
+    expect(parsedTopLocale.map[TOP_LOCALE_GUN]).toBe('EN Gun');
+    expect(parsedTopLocale.map[TOP_LOCALE_PART]).toBe('EN Part');
+    expect(parsedTopLocale.weaponTpls).toEqual([TOP_LOCALE_GUN]);
+  });
+
   it('parses WTT CustomItems JSON with locales.en / newName and collects cloned & firearm-parent custom weapons', () => {
     const WTT_M4_CLONE = '69bb00001111222233330001';
     const WTT_CHAIN_CLONE = '69bb00001111222233330002';
