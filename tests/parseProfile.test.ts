@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { convertBuildsToAssort, createDefaultAssortOptions } from '../src/core/convertAssort';
 import { convertBuildsToPresets, createInitialConfigs } from '../src/core/convertPresets';
+import {
+  convertBuildsToQuestRewards,
+  createDefaultQuestRewardOptions,
+} from '../src/core/convertQuestRewards';
+import {
+  convertBuildsToWeaponBuilds,
+  createDefaultWeaponBuildOptions,
+} from '../src/core/convertWeaponBuilds';
 import { parseWeaponBuilds } from '../src/core/parseProfile';
 
 const M4_TPL = '5447a9cd4bdc2dbd208b4567';
@@ -629,5 +637,139 @@ describe('parseWeaponBuilds', () => {
     expect(byRootOverlay.get('stash_custom_1')?.sourceKey).toBe(
       byRootPlain.get('stash_custom_1')?.sourceKey,
     );
+  });
+
+  it('handles stripped custom weapons across case/hideout/equipped slots, disambiguates distinct custom _tpls sharing a name, excludes custom Scabbard melee, and exports all 4 formats cleanly', () => {
+    const CUSTOM_PRIMARY_TPL = '69cd00001111222233330001';
+    const CUSTOM_SECONDARY_TPL = '69cd00001111222233330002';
+    const CUSTOM_HOLSTER_TPL = '69cd00001111222233330003';
+    const CUSTOM_KNIFE_TPL = '69cd00001111222233330004';
+    const CUSTOM_CASE_GUN_A = '69cd00001111222233330005';
+    const CUSTOM_CASE_GUN_B = '69cd00001111222233330006';
+    const CUSTOM_HIDEOUT_GUN = '69cd00001111222233330007';
+    const CASE_TPL = '59fb023c86f7746d0d4b423c';
+
+    const profileJson = JSON.stringify({
+      userbuilds: { weaponBuilds: [] },
+      characters: {
+        pmc: {
+          Inventory: {
+            equipment: 'equip_root',
+            stash: 'stash_root',
+            hideoutAreaStashes: { '24': 'weapon_stand_root' },
+            items: [
+              { _id: 'equip_root', _tpl: '55d7217a4bdc2d86028b456d' },
+              { _id: 'stash_root', _tpl: '5811ce772459770e9e5f9532' },
+              { _id: 'weapon_stand_root', _tpl: '64381b582bb1c5dedd0fc925' },
+              { _id: 'weapon_case', _tpl: CASE_TPL, parentId: 'stash_root', slotId: 'hideout' },
+              // Equipped custom weapons + custom Scabbard knife (must be excluded)
+              {
+                _id: 'eq_1',
+                _tpl: CUSTOM_PRIMARY_TPL,
+                parentId: 'equip_root',
+                slotId: 'FirstPrimaryWeapon',
+              },
+              {
+                _id: 'eq_2',
+                _tpl: CUSTOM_SECONDARY_TPL,
+                parentId: 'equip_root',
+                slotId: 'SecondPrimaryWeapon',
+              },
+              {
+                _id: 'eq_3',
+                _tpl: CUSTOM_HOLSTER_TPL,
+                parentId: 'equip_root',
+                slotId: 'Holster',
+              },
+              {
+                _id: 'eq_knife_custom',
+                _tpl: CUSTOM_KNIFE_TPL,
+                parentId: 'equip_root',
+                slotId: 'Scabbard',
+              },
+              // Two stripped custom weapons with DIFFERENT _tpls resolving to the same overlay name in a case
+              {
+                _id: 'case_gun_a',
+                _tpl: CUSTOM_CASE_GUN_A,
+                parentId: 'weapon_case',
+                slotId: 'main',
+              },
+              {
+                _id: 'case_gun_b',
+                _tpl: CUSTOM_CASE_GUN_B,
+                parentId: 'weapon_case',
+                slotId: 'main',
+              },
+              // Stripped custom weapon on hideout weapon stand
+              {
+                _id: 'hideout_gun',
+                _tpl: CUSTOM_HIDEOUT_GUN,
+                parentId: 'weapon_stand_root',
+                slotId: 'main',
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    const parsed = parseWeaponBuilds(profileJson, {
+      customItemNames: {
+        [CUSTOM_PRIMARY_TPL]: 'Custom Scar',
+        [CUSTOM_SECONDARY_TPL]: 'Custom MP7',
+        [CUSTOM_HOLSTER_TPL]: 'Custom Glock',
+        [CUSTOM_KNIFE_TPL]: 'Custom Karambit',
+        [CUSTOM_CASE_GUN_A]: 'Shared AR',
+        [CUSTOM_CASE_GUN_B]: 'Shared AR',
+        [CUSTOM_HIDEOUT_GUN]: 'Display DMR',
+      },
+      customWeaponTpls: [
+        CUSTOM_CASE_GUN_A,
+        CUSTOM_CASE_GUN_B,
+        CUSTOM_HIDEOUT_GUN,
+        CUSTOM_KNIFE_TPL,
+      ],
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.builds).toHaveLength(6);
+    const byRoot = new Map(parsed.builds.map((b) => [b.rootItemId, b]));
+    expect(byRoot.get('eq_1')?.name).toBe('Custom Scar (Primary)');
+    expect(byRoot.get('eq_2')?.name).toBe('Custom MP7 (Secondary)');
+    expect(byRoot.get('eq_3')?.name).toBe('Custom Glock (Holster)');
+    expect(byRoot.has('eq_knife_custom')).toBe(false);
+    expect(byRoot.get('case_gun_a')?.name).toBe('Shared AR (Stash #1)');
+    expect(byRoot.get('case_gun_b')?.name).toBe('Shared AR (Stash #2)');
+    expect(byRoot.get('hideout_gun')?.name).toBe('Display DMR (Hideout)');
+
+    // Export all 6 inventory weapons through all 4 exporters cleanly
+    const configs = createInitialConfigs(parsed.builds);
+    expect(configs.every((cfg) => cfg.selected)).toBe(true);
+
+    const presets = convertBuildsToPresets(parsed.builds, configs);
+    expect(presets.errors).toHaveLength(0);
+    expect(presets.exportedCount).toBe(6);
+    expect(Object.values(presets.locales)).toContain('Display DMR (Hideout)');
+
+    const assort = convertBuildsToAssort(parsed.builds, configs, createDefaultAssortOptions());
+    expect(assort.errors).toHaveLength(0);
+    expect(assort.exportedCount).toBe(6);
+
+    const quests = convertBuildsToQuestRewards(
+      parsed.builds,
+      configs,
+      createDefaultQuestRewardOptions(),
+    );
+    expect(quests.errors).toHaveLength(0);
+    expect(quests.exportedCount).toBe(6);
+
+    const weaponBuilds = convertBuildsToWeaponBuilds(
+      parsed.builds,
+      configs,
+      createDefaultWeaponBuildOptions(),
+    );
+    expect(weaponBuilds.errors).toHaveLength(0);
+    expect(weaponBuilds.exportedCount).toBe(6);
   });
 });

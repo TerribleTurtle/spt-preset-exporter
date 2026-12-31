@@ -235,6 +235,112 @@ describe('parseModLocaleJson', () => {
     expect(crossFile.map[CROSS_FILE_CLONE]).toBe('M4 Variant');
     expect(crossFile.weaponTpls).toEqual([CROSS_FILE_CLONE]);
   });
+
+  it('classifies every EFT firearm parent node under 5422acb9af1c889c16000029 and rejects non-firearm parents', () => {
+    const firearmParents = [
+      '5422acb9af1c889c16000029', // Weapon (root)
+      '5447b5cf4bdc2d65278b4567', // Pistol
+      '5447b5e04bdc2d62278b4567', // SMG
+      '5447b5f14bdc2d61278b4567', // Assault rifle
+      '5447b5fc4bdc2d87278b4567', // Assault carbine
+      '5447b6094bdc2dc3278b4567', // Shotgun
+      '5447b6194bdc2d67278b4567', // Marksman rifle
+      '5447b6254bdc2dc3278b4568', // Sniper rifle
+      '5447bed64bdc2d97278b4568', // Machinegun
+      '5447bedf4bdc2d87278b4568', // Grenade launcher
+      '617f1ef5e8b54b0998387733', // Revolver
+    ];
+    const nonFirearmParents = [
+      '5447bee84bdc2dc3278b4569', // SpecialWeapon (flare gun)
+      '5447e1d04bdc2dff2f8b4567', // Knife
+      '543be6564bdc2df4348b4568', // ThrowWeap
+      '5448e54d4bdc2dcc718b4568', // Armor
+      '55818a104bdc2db9688b4569', // Handguard
+      '55818ad54bdc2ddc698b4569', // Scope
+    ];
+
+    const payload: Record<string, { name: string; parentId: string }> = {};
+    const expectedWeapons: string[] = [];
+
+    firearmParents.forEach((parentId, index) => {
+      const id = `69fa000000000000000000${String(index).padStart(2, '0')}`;
+      payload[id] = { name: `Firearm ${index}`, parentId };
+      expectedWeapons.push(id);
+    });
+    nonFirearmParents.forEach((parentId, index) => {
+      const id = `69fb000000000000000000${String(index).padStart(2, '0')}`;
+      payload[id] = { name: `NonFirearm ${index}`, parentId };
+    });
+
+    const parsed = parseModLocaleJson(JSON.stringify(payload));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.count).toBe(firearmParents.length + nonFirearmParents.length);
+    expect(parsed.weaponTpls).toEqual(expectedWeapons);
+  });
+
+  it('handles C# PascalCase WTT fields, lowercase SPT locale suffixes, string locales.en, wrapped .sptids items/ids, CRLF/EOF comments, and large 2000-entry bundles', () => {
+    const PASCAL_GUN = '69fc00001111222233330001';
+    const STRING_LOCALE_GUN = '69fc00001111222233330002';
+    const LOWER_LOCALE_PART = '69fc00001111222233330003';
+    const WRAPPED_ITEMS_GUN = '69fc00001111222233330004';
+    const WRAPPED_IDS_PART = '69fc00001111222233330005';
+
+    const mixedJsonc =
+      `{\r\n` +
+      `  /* empty block comment */ /**/\r\n` +
+      `  "${PASCAL_GUN}": {\r\n` +
+      `    "ItemTplToClone": "${M4_TPL}",\r\n` +
+      `    "NewName": "fallback_pascal",\r\n` +
+      `    "Locales": { "EN": { "Name": "Pascal Full", "ShortName": "Pascal M4", }, },\r\n` +
+      `  },\r\n` +
+      `  "${STRING_LOCALE_GUN}": {\r\n` +
+      `    "ParentId": "5447B5E04BDC2D62278B4567",\r\n` +
+      `    "locales": { "En": "String En SMG" },\r\n` +
+      `  },\r\n` +
+      `  "${LOWER_LOCALE_PART} name": "Lowercase Full",\r\n` +
+      `  "${LOWER_LOCALE_PART} shortName": "Lowercase Short",\r\n` +
+      `  "items": {\r\n` +
+      `    "${WRAPPED_ITEMS_GUN}": { "name": "Wrapped Sniper", "parentId": "5447b6254bdc2dc3278b4568", },\r\n` +
+      `  },\r\n` +
+      `  "ids": {\r\n` +
+      `    "${WRAPPED_IDS_PART}": { "name": "Wrapped Trader", "kind": "trader", "description": "ignored" },\r\n` +
+      `  },\r\n` +
+      `} // trailing comment at EOF without newline`;
+
+    const parsed = parseModLocaleJson(mixedJsonc);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.map[PASCAL_GUN]).toBe('Pascal M4');
+    expect(parsed.map[STRING_LOCALE_GUN]).toBe('String En SMG');
+    expect(parsed.map[LOWER_LOCALE_PART]).toBe('Lowercase Short');
+    expect(parsed.map[WRAPPED_ITEMS_GUN]).toBe('Wrapped Sniper');
+    expect(parsed.map[WRAPPED_IDS_PART]).toBe('Wrapped Trader');
+    expect(parsed.weaponTpls).toEqual([PASCAL_GUN, STRING_LOCALE_GUN, WRAPPED_ITEMS_GUN]);
+
+    // Scale smoke check: 2,000-entry JSONC file with comments & trailing commas
+    const lines: string[] = ['{ // large mod pack'];
+    for (let i = 0; i < 2000; i += 1) {
+      const id = `69fd${String(i).padStart(20, '0')}`;
+      if (i % 10 === 0) {
+        lines.push(
+          `  "${id}": { "itemTplToClone": "${M4_TPL}", "locales": { "en": { "shortName": "Gun ${i}" } } },`,
+        );
+      } else {
+        lines.push(`  "${id} ShortName": "Part ${i}",`);
+      }
+    }
+    lines.push('}');
+    const largeParsed = parseModLocaleJson(lines.join('\n'));
+    expect(largeParsed.ok).toBe(true);
+    if (!largeParsed.ok) return;
+    expect(largeParsed.count).toBe(2000);
+    expect(largeParsed.weaponTpls).toHaveLength(200);
+    expect(largeParsed.map['69fd00000000000000000000']).toBe('Gun 0');
+    expect(largeParsed.map['69fd00000000000000001999']).toBe('Part 1999');
+  });
 });
 
 describe('resolveItemNameWithOverlay & collectCustomDependencies', () => {

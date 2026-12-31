@@ -85,6 +85,31 @@ test.describe('Responsive mobile layout, accessibility, focus restoration, and C
       await page.getByRole('button', { name: 'More' }).click();
       await expectNoHorizontalOverflow(page, `${viewport.label} More popover`);
 
+      // Load 2 mod files to verify multi-file olive banner + updated More popover do not overflow
+      const [localeChooser] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        page.getByRole('button', { name: /Load mod en\.json…/u }).click(),
+      ]);
+      await localeChooser.setFiles([
+        {
+          name: 'wtt-custom-weapons.jsonc',
+          mimeType: 'application/json',
+          buffer: Buffer.from(
+            '{"69ee00001111222233330001": {"itemTplToClone": "5447a9cd4bdc2dbd208b4567", "locales": {"en": {"shortName": "MK18"}}}}',
+          ),
+        },
+        {
+          name: 'extra-parts.sptids',
+          mimeType: 'application/json',
+          buffer: Buffer.from('{"schemaVersion": 1, "69ee00001111222233330002": "Rail"}'),
+        },
+      ]);
+      await mobileNav.getByRole('button', { name: /1\. Builds/u }).click();
+      await expectNoHorizontalOverflow(page, `${viewport.label} multi-file mod banner`);
+
+      await page.getByRole('button', { name: 'More' }).click();
+      await expectNoHorizontalOverflow(page, `${viewport.label} More popover (overlay active)`);
+
       // Open Paste JSON dialog
       await page.getByRole('button', { name: 'Paste JSON…' }).click();
       await expect(page.getByRole('dialog', { name: 'Paste JSON' })).toBeVisible();

@@ -405,4 +405,141 @@ test.describe('Picker groups, inspector options, attachment tree, and mod locale
     ).toBeVisible();
     await expect(picker.getByRole('button', { name: /Custom 2011 \(Stash\)/u })).toHaveCount(0);
   });
+
+  test('recovers from partial multi-file errors, resolves reverse-ordered cross-file clones, preserves manual renames, and supports mod-first profile loading', async ({
+    page,
+  }) => {
+    const BASE_CUSTOM_TPL = '69dd00001111222233330001';
+    const VARIANT_CUSTOM_TPL = '69dd00001111222233330002';
+
+    const mixedProfile = JSON.stringify({
+      userbuilds: { weaponBuilds: [] },
+      characters: {
+        pmc: {
+          Inventory: {
+            equipment: 'equip_root',
+            stash: 'stash_root',
+            items: [
+              { _id: 'equip_root', _tpl: '55d7217a4bdc2d86028b456d' },
+              { _id: 'stash_root', _tpl: '566abbc34bdc2d92178b4576' },
+              {
+                _id: 'eq_base',
+                _tpl: BASE_CUSTOM_TPL,
+                parentId: 'equip_root',
+                slotId: 'FirstPrimaryWeapon',
+              },
+              {
+                _id: 'stash_stripped_variant',
+                _tpl: VARIANT_CUSTOM_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Paste JSON' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Paste JSON' });
+    await dialog.locator('textarea').fill(mixedProfile);
+    await dialog.getByRole('button', { name: 'Load JSON' }).click();
+    await expect(dialog).toBeHidden();
+
+    const picker = page.locator('section[aria-labelledby="picker-heading"]');
+    const inspector = page.locator('section[aria-labelledby="inspector-heading"]');
+    const output = page.locator('section[aria-labelledby="output-heading"]');
+
+    // Manually rename the equipped custom gun before loading mod files
+    await inspector.getByLabel('Preset name').fill('Operator Custom Rifle');
+    await expect(picker.getByRole('button', { name: /Operator Custom Rifle/u })).toBeVisible();
+
+    // Multi-file pick with reverse-ordered cross-file clone (variant BEFORE base) + 1 broken JSONC file
+    const variantOnlyJson = JSON.stringify({
+      [VARIANT_CUSTOM_TPL]: {
+        itemTplToClone: BASE_CUSTOM_TPL,
+      },
+    });
+    const brokenJsonc = `{ "${BASE_CUSTOM_TPL}": "Broken" /* unterminated`;
+    const baseAndNamesJsonc = `{
+      "${BASE_CUSTOM_TPL}": {
+        "itemTplToClone": "5447a9cd4bdc2dbd208b4567",
+        "locales": { "en": { "shortName": "MK18 Base" } },
+      },
+      "${VARIANT_CUSTOM_TPL} ShortName": "MK18 FDE",
+    }`;
+
+    const moreButton = page.getByRole('button', { name: 'More' });
+    await moreButton.click();
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: /Load mod en\.json…/u }).click(),
+    ]);
+    await chooser.setFiles([
+      { name: 'a-variant.json', mimeType: 'application/json', buffer: Buffer.from(variantOnlyJson) },
+      { name: 'broken.jsonc', mimeType: 'application/json', buffer: Buffer.from(brokenJsonc) },
+      {
+        name: 'z-base.jsonc',
+        mimeType: 'application/json',
+        buffer: Buffer.from(baseAndNamesJsonc),
+      },
+    ]);
+
+    // Partial failure surfaces error alert for broken.jsonc while still merging valid files & resolving reverse clone
+    const alert = page.locator('main [role="alert"]').first();
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText('broken.jsonc');
+    await alert.getByRole('button', { name: 'Dismiss error' }).click();
+    await expect(alert).toBeHidden();
+
+    await expect(picker).toContainText(
+      'Mod names from a-variant.json + z-base.jsonc (2 entries · 2 weapons · memory only)',
+    );
+    // Manual rename is preserved on eq_base while stripped variant is detected with overlay name
+    await expect(picker.getByRole('button', { name: /Operator Custom Rifle/u })).toBeVisible();
+    await expect(picker.getByRole('button', { name: /MK18 FDE \(Stash\)/u })).toBeVisible();
+
+    // Load-order permutation: open a profile containing ONLY the stripped custom stash weapon while mod IDs are already in memory
+    const strippedOnlyProfile = JSON.stringify({
+      userbuilds: { weaponBuilds: [] },
+      characters: {
+        pmc: {
+          Inventory: {
+            equipment: 'equip_root',
+            stash: 'stash_root',
+            items: [
+              { _id: 'equip_root', _tpl: '55d7217a4bdc2d86028b456d' },
+              { _id: 'stash_root', _tpl: '566abbc34bdc2d92178b4576' },
+              {
+                _id: 'stash_only_variant',
+                _tpl: VARIANT_CUSTOM_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    await moreButton.click();
+    await page.getByRole('button', { name: 'Paste JSON…' }).click();
+    await dialog.locator('textarea').fill(strippedOnlyProfile);
+    await dialog.getByRole('button', { name: 'Replace current' }).click();
+    await expect(dialog).toBeHidden();
+
+    // Stripped-only profile loads cleanly, auto-selects, and exports overlay name in Locale JSON
+    await expect(picker).toContainText('1 of 1 selected');
+    await expect(picker.getByRole('button', { name: /MK18 FDE \(Stash\)/u })).toBeVisible();
+    await output.getByRole('tab', { name: /Locale JSON/u }).click();
+    await expect(output.locator('pre code')).toContainText('MK18 FDE (Stash)');
+
+    // Manually rename then Clear mod IDs -> custom-only session stays intact and manual rename survives
+    await inspector.getByLabel('Preset name').fill('Kept Boss Rifle');
+    await picker.getByRole('button', { name: 'Clear' }).click();
+    await expect(picker).not.toContainText('memory only');
+    await expect(picker.getByRole('button', { name: /Kept Boss Rifle/u })).toBeVisible();
+    await expect(output.locator('pre code')).toContainText('Kept Boss Rifle');
+  });
 });
