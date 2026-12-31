@@ -204,6 +204,45 @@ describe('parseModLocaleJson', () => {
     expect(parsedTopLocale.map[TOP_LOCALE_GUN]).toBe('EN Gun');
     expect(parsedTopLocale.map[TOP_LOCALE_PART]).toBe('EN Part');
     expect(parsedTopLocale.weaponTpls).toEqual([TOP_LOCALE_GUN]);
+
+    // English Name must beat non-English ShortName in top-level locale blocks, and en-US counts as English
+    const EN_NAME_ONLY_ID = '662400eb756ca8948fe64feb';
+    const EN_US_ID = '662400eb756ca8948fe64fec';
+    const mixedLocalePrecedence = parseModLocaleJson(
+      JSON.stringify({
+        ru: {
+          [EN_NAME_ONLY_ID]: { Name: 'RU Full', ShortName: 'RU Short' },
+          [EN_US_ID]: { Name: 'RU Full 2', ShortName: 'RU Short 2' },
+        },
+        en: {
+          [EN_NAME_ONLY_ID]: { Name: 'English Name Only' },
+        },
+        'en-US': {
+          [EN_US_ID]: { Name: 'US English Full' },
+        },
+      }),
+    );
+    expect(mixedLocalePrecedence.ok).toBe(true);
+    if (!mixedLocalePrecedence.ok) return;
+    expect(mixedLocalePrecedence.map[EN_NAME_ONLY_ID]).toBe('English Name Only');
+    expect(mixedLocalePrecedence.map[EN_US_ID]).toBe('US English Full');
+
+    // WTT CustomItems with only non-English locales falls back to first available locale when newName is absent
+    const WTT_RU_ONLY = '662400eb756ca8948fe64fed';
+    const wttNonEn = parseModLocaleJson(
+      JSON.stringify({
+        [WTT_RU_ONLY]: {
+          itemTplToClone: M4_TPL,
+          locales: {
+            ru: { name: 'RU Rifle Full', shortName: 'RU Rifle' },
+          },
+        },
+      }),
+    );
+    expect(wttNonEn.ok).toBe(true);
+    if (!wttNonEn.ok) return;
+    expect(wttNonEn.map[WTT_RU_ONLY]).toBe('RU Rifle');
+    expect(wttNonEn.weaponTpls).toEqual([WTT_RU_ONLY]);
   });
 
   it('parses WTT CustomItems JSON with locales.en / newName and collects cloned & firearm-parent custom weapons', () => {

@@ -44,6 +44,11 @@ const SHORT_NAME_KEY_RE = /^([0-9a-f]{24}) ShortName$/i;
 const FULL_NAME_KEY_RE = /^([0-9a-f]{24}) Name$/i;
 const LOCALE_CODE_KEY_RE = /^[a-z]{2,3}(?:[-_][a-z0-9]{2,4})?$/i;
 
+function isEnglishLocaleKey(key: string): boolean {
+  const lower = key.toLowerCase();
+  return lower === 'en' || lower.startsWith('en-') || lower.startsWith('en_');
+}
+
 export function getBundledItemCount(): number {
   return BUNDLED_LOOKUP.size;
 }
@@ -343,14 +348,45 @@ export function parseModLocaleJson(
     }
   }
 
-  const shortNames = new Map<string, string>();
-  const fullNames = new Map<string, string>();
-  const plainNames = new Map<string, string>();
-  const fallbackNames = new Map<string, string>();
+  interface NameBuckets {
+    readonly shortNames: Map<string, string>;
+    readonly fullNames: Map<string, string>;
+    readonly plainNames: Map<string, string>;
+    readonly fallbackNames: Map<string, string>;
+  }
+
+  function createNameBuckets(): NameBuckets {
+    return {
+      shortNames: new Map<string, string>(),
+      fullNames: new Map<string, string>(),
+      plainNames: new Map<string, string>(),
+      fallbackNames: new Map<string, string>(),
+    };
+  }
+
+  function mergeBucketsInto(target: Record<string, string>, buckets: NameBuckets): void {
+    for (const [id, name] of buckets.fallbackNames.entries()) {
+      target[id] = name;
+    }
+    for (const [id, name] of buckets.fullNames.entries()) {
+      target[id] = name;
+    }
+    for (const [id, name] of buckets.plainNames.entries()) {
+      target[id] = name;
+    }
+    for (const [id, name] of buckets.shortNames.entries()) {
+      target[id] = name;
+    }
+  }
+
   const weaponTplSet = new Set<string>();
   const pendingCloneChecks: Array<readonly [string, string]> = [];
 
-  function extractLocaleValue(id: string, localeVal: unknown): {
+  function extractLocaleValue(
+    id: string,
+    localeVal: unknown,
+    buckets: NameBuckets,
+  ): {
     readonly matchedShort: boolean;
     readonly matchedName: boolean;
     readonly matchedAny: boolean;
@@ -358,7 +394,7 @@ export function parseModLocaleJson(
     if (typeof localeVal === 'string') {
       const clean = localeVal.trim();
       if (clean.length > 0) {
-        plainNames.set(id, clean);
+        buckets.plainNames.set(id, clean);
         return { matchedShort: false, matchedName: false, matchedAny: true };
       }
       return { matchedShort: false, matchedName: false, matchedAny: false };
@@ -373,10 +409,10 @@ export function parseModLocaleJson(
     const locShort = readOwnNonEmptyString(localeVal, ['shortName', 'ShortName']);
     const locName = readOwnNonEmptyString(localeVal, ['name', 'Name']);
     if (locShort !== undefined) {
-      shortNames.set(id, locShort);
+      buckets.shortNames.set(id, locShort);
     }
     if (locName !== undefined) {
-      fullNames.set(id, locName);
+      buckets.fullNames.set(id, locName);
     }
     return {
       matchedShort: locShort !== undefined,
@@ -385,7 +421,49 @@ export function parseModLocaleJson(
     };
   }
 
-  function extractFromObjectEntry(id: string, entry: Record<string, unknown>): void {
+  function extractEnglishLocaleFromMap(
+    id: string,
+    localeMap: Record<string, unknown>,
+    buckets: NameBuckets,
+  ): {
+    readonly matchedShort: boolean;
+    readonly matchedName: boolean;
+    readonly matchedAny: boolean;
+  } {
+    const exactEn = readOwnProp(localeMap, ['en', 'EN', 'En']);
+    const exactResult = extractLocaleValue(id, exactEn, buckets);
+    if (exactResult.matchedAny) {
+      return exactResult;
+    }
+    for (const [locKey, locVal] of Object.entries(localeMap)) {
+      if (isEnglishLocaleKey(locKey)) {
+        const regionResult = extractLocaleValue(id, locVal, buckets);
+        if (regionResult.matchedAny) {
+          return regionResult;
+        }
+      }
+    }
+    return { matchedShort: false, matchedName: false, matchedAny: false };
+  }
+
+  function extractFirstAnyLocaleFromMap(
+    id: string,
+    localeMap: Record<string, unknown>,
+    buckets: NameBuckets,
+  ): boolean {
+    for (const [locKey, locVal] of Object.entries(localeMap)) {
+      if (LOCALE_CODE_KEY_RE.test(locKey) && extractLocaleValue(id, locVal, buckets).matchedAny) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function extractFromObjectEntry(
+    id: string,
+    entry: Record<string, unknown>,
+    buckets: NameBuckets,
+  ): void {
     const parentId = readOwnNonEmptyString(entry, ['parentId', 'ParentId', 'ParentID']);
     const cloneTpl = readOwnNonEmptyString(entry, ['itemTplToClone', 'ItemTplToClone']);
 
@@ -403,74 +481,47 @@ export function parseModLocaleJson(
     let localeResult = { matchedShort: false, matchedName: false, matchedAny: false };
     const rawLocales = readOwnProp(entry, ['locales', 'Locales']);
     if (isRecord(rawLocales)) {
-      const enLocale = readOwnProp(rawLocales, ['en', 'EN', 'En']);
-      localeResult = extractLocaleValue(id, enLocale);
+      localeResult = extractEnglishLocaleFromMap(id, rawLocales, buckets);
     }
 
     // .sptids v1 { name, shortName?, kind?, description?, parentId? }
     const directShort = readOwnNonEmptyString(entry, ['shortName', 'ShortName']);
     const directName = readOwnNonEmptyString(entry, ['name', 'Name']);
     if (directShort !== undefined && !localeResult.matchedShort) {
-      shortNames.set(id, directShort);
+      buckets.shortNames.set(id, directShort);
     }
     if (directName !== undefined && !localeResult.matchedName) {
-      fullNames.set(id, directName);
+      buckets.fullNames.set(id, directName);
     }
 
     // WTT CustomItems fallback newName
     const newName = readOwnNonEmptyString(entry, ['newName', 'NewName']);
     if (newName !== undefined) {
-      fallbackNames.set(id, newName);
+      buckets.fallbackNames.set(id, newName);
     }
 
-    // Legacy SPT ID Highlighter per-ID locale map: { "<id>": { "en": { "Name": "...", "ShortName": "..." } } }
+    // Non-English fallbacks when no English name/shortName/newName is available
     if (
       !localeResult.matchedAny &&
       directShort === undefined &&
       directName === undefined &&
       newName === undefined
     ) {
-      const directEn = readOwnProp(entry, ['en', 'EN', 'En']);
-      if (!extractLocaleValue(id, directEn).matchedAny) {
-        for (const [subKey, subVal] of Object.entries(entry)) {
-          if (LOCALE_CODE_KEY_RE.test(subKey) && extractLocaleValue(id, subVal).matchedAny) {
-            break;
-          }
-        }
+      if (isRecord(rawLocales) && extractFirstAnyLocaleFromMap(id, rawLocales, buckets)) {
+        return;
+      }
+      // Legacy SPT ID Highlighter per-ID locale map: { "<id>": { "en": { "Name": "...", "ShortName": "..." } } }
+      if (!extractEnglishLocaleFromMap(id, entry, buckets).matchedAny) {
+        extractFirstAnyLocaleFromMap(id, entry, buckets);
       }
     }
   }
 
-  function scanRecord(record: Record<string, unknown>, allowWrapperContainers: boolean): void {
-    // Legacy SPT ID Highlighter top-level locale blocks: { "en": { "<id>": ... } }
-    // Scan non-en locales first and en last so English takes precedence.
-    if (allowWrapperContainers && !Object.hasOwn(record, 'schemaVersion')) {
-      const nonEnBlocks: Record<string, unknown>[] = [];
-      const enBlocks: Record<string, unknown>[] = [];
-      for (const [key, value] of Object.entries(record)) {
-        if (
-          key === 'entries' ||
-          key === 'items' ||
-          key === 'ids' ||
-          !isRecord(value) ||
-          !LOCALE_CODE_KEY_RE.test(key)
-        ) {
-          continue;
-        }
-        if (key.toLowerCase() === 'en') {
-          enBlocks.push(value);
-        } else {
-          nonEnBlocks.push(value);
-        }
-      }
-      for (const block of nonEnBlocks) {
-        scanRecord(block, false);
-      }
-      for (const block of enBlocks) {
-        scanRecord(block, false);
-      }
-    }
-
+  function scanFlatEntries(
+    record: Record<string, unknown>,
+    buckets: NameBuckets,
+    allowWrapperContainers: boolean,
+  ): void {
     for (const [key, value] of Object.entries(record)) {
       if (typeof value === 'string') {
         const cleanValue = value.trim();
@@ -478,19 +529,19 @@ export function parseModLocaleJson(
 
         const shortMatch = SHORT_NAME_KEY_RE.exec(key);
         if (shortMatch !== null && shortMatch[1] !== undefined) {
-          shortNames.set(shortMatch[1].toLowerCase(), cleanValue);
+          buckets.shortNames.set(shortMatch[1].toLowerCase(), cleanValue);
           continue;
         }
 
         const fullMatch = FULL_NAME_KEY_RE.exec(key);
         if (fullMatch !== null && fullMatch[1] !== undefined) {
-          fullNames.set(fullMatch[1].toLowerCase(), cleanValue);
+          buckets.fullNames.set(fullMatch[1].toLowerCase(), cleanValue);
           continue;
         }
 
         const plainMatch = PLAIN_TPL_KEY_RE.exec(key.trim());
         if (plainMatch !== null && plainMatch[1] !== undefined) {
-          plainNames.set(plainMatch[1].toLowerCase(), cleanValue);
+          buckets.plainNames.set(plainMatch[1].toLowerCase(), cleanValue);
         }
         continue;
       }
@@ -501,17 +552,53 @@ export function parseModLocaleJson(
 
       const plainMatch = PLAIN_TPL_KEY_RE.exec(key.trim());
       if (plainMatch !== null && plainMatch[1] !== undefined) {
-        extractFromObjectEntry(plainMatch[1].toLowerCase(), value);
+        extractFromObjectEntry(plainMatch[1].toLowerCase(), value, buckets);
         continue;
       }
 
       if (allowWrapperContainers && (key === 'entries' || key === 'items' || key === 'ids')) {
-        scanRecord(value, false);
+        scanFlatEntries(value, buckets, false);
       }
     }
   }
 
-  scanRecord(parsed, true);
+  const merged: Record<string, string> = {};
+
+  // Legacy SPT ID Highlighter top-level locale blocks: { "en": { "<id>": ... } }
+  // Resolve each block into its own buckets so English Name always beats non-English ShortName.
+  if (!Object.hasOwn(parsed, 'schemaVersion')) {
+    const nonEnBlocks: Record<string, unknown>[] = [];
+    const enRegionBlocks: Record<string, unknown>[] = [];
+    const enExactBlocks: Record<string, unknown>[] = [];
+    for (const [key, value] of Object.entries(parsed)) {
+      if (
+        key === 'entries' ||
+        key === 'items' ||
+        key === 'ids' ||
+        !isRecord(value) ||
+        !LOCALE_CODE_KEY_RE.test(key)
+      ) {
+        continue;
+      }
+      const lower = key.toLowerCase();
+      if (lower === 'en') {
+        enExactBlocks.push(value);
+      } else if (isEnglishLocaleKey(key)) {
+        enRegionBlocks.push(value);
+      } else {
+        nonEnBlocks.push(value);
+      }
+    }
+    for (const block of [...nonEnBlocks, ...enRegionBlocks, ...enExactBlocks]) {
+      const blockBuckets = createNameBuckets();
+      scanFlatEntries(block, blockBuckets, false);
+      mergeBucketsInto(merged, blockBuckets);
+    }
+  }
+
+  const rootBuckets = createNameBuckets();
+  scanFlatEntries(parsed, rootBuckets, true);
+  mergeBucketsInto(merged, rootBuckets);
 
   // Resolve chained custom weapon clones within the same file (e.g. weapon B cloning custom weapon A)
   let changed = true;
@@ -523,20 +610,6 @@ export function parseModLocaleJson(
         changed = true;
       }
     }
-  }
-
-  const merged: Record<string, string> = {};
-  for (const [id, name] of fallbackNames.entries()) {
-    merged[id] = name;
-  }
-  for (const [id, name] of fullNames.entries()) {
-    merged[id] = name;
-  }
-  for (const [id, name] of plainNames.entries()) {
-    merged[id] = name;
-  }
-  for (const [id, name] of shortNames.entries()) {
-    merged[id] = name;
   }
 
   const count = Object.keys(merged).length;

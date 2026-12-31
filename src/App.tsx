@@ -298,6 +298,7 @@ export function App() {
   const restoreMoreFocusAfterPasteRef = useRef(false);
   const mergeBatchRef = useRef(0);
   const depsCopyTimerRef = useRef<number | null>(null);
+  const localeEpochRef = useRef(0);
   const modLocaleRef = useRef<LoadedModLocale | null>(null);
   const sessionRef = useRef<LoadedSession | null>(null);
   const configsRef = useRef<readonly PresetExportConfig[]>([]);
@@ -468,6 +469,7 @@ export function App() {
   }
 
   async function handleModLocaleFilesLoad(files: readonly File[]) {
+    const epoch = localeEpochRef.current;
     const fileReads = await Promise.all(
       files.map(async (file) => {
         if (file.size > MAX_PROFILE_BYTES) {
@@ -490,6 +492,11 @@ export function App() {
       }),
     );
 
+    // Ignore stale in-flight file reads if Clear was clicked before reading finished.
+    if (localeEpochRef.current !== epoch) {
+      return;
+    }
+
     const existingLocale = modLocaleRef.current;
     const nextMap: Record<string, string> = existingLocale !== null ? { ...existingLocale.map } : {};
     const nextWeaponTplSet = new Set<string>(existingLocale?.weaponTpls ?? []);
@@ -499,11 +506,13 @@ export function App() {
     // cross-file itemTplToClone chains (variant file sorted before base weapon file) resolve.
     const readableReads = fileReads.filter((read) => read.ok);
     const parsedByIndex = new Map<number, ReturnType<typeof parseModLocaleJson>>();
+    const syntaxFailedIndices = new Set<number>();
     let weaponSetGrew = true;
     while (weaponSetGrew) {
       weaponSetGrew = false;
       const beforeSize = nextWeaponTplSet.size;
       for (let idx = 0; idx < readableReads.length; idx += 1) {
+        if (syntaxFailedIndices.has(idx)) continue;
         const read = readableReads[idx];
         if (read === undefined) continue;
         const parsed = parseModLocaleJson(read.text, { knownWeaponTpls: nextWeaponTplSet });
@@ -512,6 +521,8 @@ export function App() {
           for (const tpl of parsed.weaponTpls) {
             nextWeaponTplSet.add(tpl);
           }
+        } else if (parsed.error.startsWith('Could not parse')) {
+          syntaxFailedIndices.add(idx);
         }
       }
       if (nextWeaponTplSet.size > beforeSize) {
@@ -590,6 +601,7 @@ export function App() {
   }
 
   function handleClearModLocale() {
+    localeEpochRef.current += 1;
     modLocaleRef.current = null;
     setModLocale(null);
     if (session !== null) {
@@ -601,7 +613,7 @@ export function App() {
       setConfigs(reparsed.nextConfigs);
       setActiveBuildKey(reparsed.nextActiveKey);
     }
-    setAnnouncement('Cleared loaded mod locale names.');
+    setAnnouncement('Cleared loaded mod IDs.');
   }
 
   function handleFileInputChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -1709,7 +1721,7 @@ export function App() {
                   {modLocale !== null ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--accent-olive-bg)] px-4 py-2 text-xs text-[var(--accent-olive)]">
                       <span className="truncate">
-                        Mod names from{' '}
+                        {modLocale.count > 0 ? 'Mod names from' : 'Mod IDs from'}{' '}
                         <strong className="font-semibold">
                           {formatModLocaleSourceLabel(modLocale.fileNames)}
                         </strong>{' '}
