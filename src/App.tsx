@@ -42,7 +42,11 @@ import {
   isValidMongoId,
   mintRandomSeedHex,
 } from './core/mongoId';
-import { MAX_PROFILE_BYTES, parseWeaponBuilds } from './core/parseProfile';
+import {
+  MAX_PROFILE_BYTES,
+  parseWeaponBuilds,
+  type ParseWeaponBuildsOptions,
+} from './core/parseProfile';
 import { SAMPLE_PROFILE_JSON } from './core/sampleProfile';
 import type {
   AssortExportOptions,
@@ -57,18 +61,164 @@ import type {
   WeaponBuildExportOptions,
 } from './core/types';
 
+interface LoadedSourceEntry {
+  readonly rawText: string;
+  readonly mergeBatchId?: number;
+}
+
 interface LoadedSession {
   readonly sourceLabel: string;
   readonly sourceCount: number;
   readonly sourceFormat: ProfileSourceFormat;
+  readonly sources: readonly LoadedSourceEntry[];
   readonly builds: readonly ParsedWeaponBuild[];
   readonly parseWarnings: readonly string[];
 }
 
 interface LoadedModLocale {
-  readonly fileName: string;
+  readonly fileNames: readonly string[];
   readonly map: Readonly<Record<string, string>>;
   readonly count: number;
+  readonly weaponTpls: readonly string[];
+}
+
+function formatModLocaleSourceLabel(fileNames: readonly string[]): string {
+  if (fileNames.length === 1) {
+    return fileNames[0] ?? 'mod file';
+  }
+  if (
+    fileNames.length === 2 &&
+    fileNames[0] !== undefined &&
+    fileNames[1] !== undefined &&
+    fileNames[0] !== fileNames[1]
+  ) {
+    return `${fileNames[0]} + ${fileNames[1]}`;
+  }
+  return `${fileNames.length} files`;
+}
+
+function buildParseOptions(locale: LoadedModLocale | null): ParseWeaponBuildsOptions {
+  if (locale === null) {
+    return {};
+  }
+  return {
+    customItemNames: locale.map,
+    ...(locale.weaponTpls.length > 0 ? { customWeaponTpls: locale.weaponTpls } : {}),
+  };
+}
+
+function reparseSessionWithOverlay(
+  currentSession: LoadedSession,
+  currentConfigs: readonly PresetExportConfig[],
+  currentActiveKey: string | null,
+  nextLocale: LoadedModLocale | null,
+): {
+  readonly nextSession: LoadedSession;
+  readonly nextConfigs: readonly PresetExportConfig[];
+  readonly nextActiveKey: string | null;
+} {
+  const parseOpts = buildParseOptions(nextLocale);
+  const reparsedBuilds: ParsedWeaponBuild[] = [];
+  const reparsedWarnings: string[] = [];
+
+  for (const source of currentSession.sources) {
+    const result = parseWeaponBuilds(source.rawText, parseOpts);
+    if (!result.ok) {
+      continue;
+    }
+    const batchId = source.mergeBatchId;
+    for (const build of result.builds) {
+      reparsedBuilds.push(
+        batchId !== undefined
+          ? { ...build, sourceKey: `merge-${batchId}-${build.sourceKey}` }
+          : build,
+      );
+    }
+    for (const warning of result.warnings) {
+      reparsedWarnings.push(warning);
+    }
+  }
+
+  // If every source depended solely on cleared customWeaponTpls and now yields 0 builds,
+  // keep existing builds intact while refreshing unedited inventory default names.
+  const nextBuilds: readonly ParsedWeaponBuild[] =
+    reparsedBuilds.length > 0
+      ? reparsedBuilds
+      : currentSession.builds.map((build) => {
+          if (build.origin !== 'equipped' && build.origin !== 'stash') {
+            return build;
+          }
+          const baseName = resolveItemNameWithOverlay(
+            build.baseWeaponTpl,
+            nextLocale?.map,
+          ).displayName;
+          const suffixMatch = /\(([^()]+)\)$/.exec(build.name);
+          const suffix = suffixMatch?.[1] ?? build.locationLabel ?? 'Stash';
+          return { ...build, name: `${baseName} (${suffix})` };
+        });
+
+  const prevBuildByKey = new Map<string, ParsedWeaponBuild>();
+  for (const build of currentSession.builds) {
+    prevBuildByKey.set(build.sourceKey, build);
+  }
+
+  const prevConfigByKey = new Map<string, PresetExportConfig>();
+  for (const cfg of currentConfigs) {
+    prevConfigByKey.set(cfg.sourceKey, cfg);
+  }
+
+  const newBuilds = nextBuilds.filter((b) => !prevConfigByKey.has(b.sourceKey));
+  const hasSavedBuilds = nextBuilds.some((b) => (b.origin ?? 'saved') === 'saved');
+  const newConfigs =
+    newBuilds.length > 0
+      ? createInitialConfigs(newBuilds, createMongoIdGenerator(), {
+          reservedPresetIds: currentConfigs.map((cfg) => cfg.presetId),
+        }).map((cfg, idx) => {
+          const build = newBuilds[idx];
+          return {
+            ...cfg,
+            selected: !hasSavedBuilds || (build?.origin ?? 'saved') === 'saved',
+          };
+        })
+      : [];
+  const newConfigByKey = new Map<string, PresetExportConfig>();
+  for (const cfg of newConfigs) {
+    newConfigByKey.set(cfg.sourceKey, cfg);
+  }
+
+  const nextConfigs: PresetExportConfig[] = [];
+  for (const build of nextBuilds) {
+    const prevCfg = prevConfigByKey.get(build.sourceKey);
+    if (prevCfg !== undefined) {
+      const prevBuild = prevBuildByKey.get(build.sourceKey);
+      const nameIsDefault = prevBuild !== undefined && prevCfg.name === prevBuild.name;
+      nextConfigs.push(
+        nameIsDefault && build.name !== prevCfg.name
+          ? { ...prevCfg, name: build.name }
+          : prevCfg,
+      );
+      continue;
+    }
+    const minted = newConfigByKey.get(build.sourceKey);
+    if (minted !== undefined) {
+      nextConfigs.push(minted);
+    }
+  }
+
+  const nextActiveKey =
+    currentActiveKey !== null && nextBuilds.some((b) => b.sourceKey === currentActiveKey)
+      ? currentActiveKey
+      : (nextBuilds[0]?.sourceKey ?? null);
+
+  return {
+    nextSession: {
+      ...currentSession,
+      builds: nextBuilds,
+      parseWarnings: reparsedBuilds.length > 0 ? reparsedWarnings : currentSession.parseWarnings,
+    },
+    nextConfigs,
+    nextActiveKey,
+  };
 }
 
 const FORMAT_LABELS: Readonly<Record<ProfileSourceFormat, string>> = {
@@ -148,10 +298,22 @@ export function App() {
   const restoreMoreFocusAfterPasteRef = useRef(false);
   const mergeBatchRef = useRef(0);
   const depsCopyTimerRef = useRef<number | null>(null);
+  const localeEpochRef = useRef(0);
+  const modLocaleRef = useRef<LoadedModLocale | null>(null);
+  const sessionRef = useRef<LoadedSession | null>(null);
+  const configsRef = useRef<readonly PresetExportConfig[]>([]);
+  const activeBuildKeyRef = useRef<string | null>(null);
   const filterInputId = useId();
   const selectAllId = useId();
   const formatRadioPrefix = useId();
   const moreMenuId = useId();
+
+  useEffect(() => {
+    modLocaleRef.current = modLocale;
+    sessionRef.current = session;
+    configsRef.current = configs;
+    activeBuildKeyRef.current = activeBuildKey;
+  }, [modLocale, session, configs, activeBuildKey]);
 
   useEffect(() => {
     return () => {
@@ -204,7 +366,7 @@ export function App() {
   const bundledCount = useMemo(() => getBundledItemCount(), []);
 
   function loadJsonText(rawText: string, sourceLabel: string, showPageError = true): string | null {
-    const result = parseWeaponBuilds(rawText);
+    const result = parseWeaponBuilds(rawText, buildParseOptions(modLocaleRef.current));
     if (!result.ok) {
       if (showPageError) {
         setLoadError(result.error);
@@ -219,6 +381,7 @@ export function App() {
       sourceLabel,
       sourceCount: 1,
       sourceFormat: result.sourceFormat,
+      sources: [{ rawText }],
       builds: result.builds,
       parseWarnings: result.warnings,
     });
@@ -236,11 +399,12 @@ export function App() {
   }
 
   function mergeJsonText(rawText: string, sourceLabel: string, showPageError = true): string | null {
-    if (session === null) {
+    const currentSession = sessionRef.current;
+    if (currentSession === null) {
       return loadJsonText(rawText, sourceLabel, showPageError);
     }
 
-    const result = parseWeaponBuilds(rawText);
+    const result = parseWeaponBuilds(rawText, buildParseOptions(modLocaleRef.current));
     if (!result.ok) {
       if (showPageError) {
         setLoadError(result.error);
@@ -255,20 +419,26 @@ export function App() {
       sourceKey: `merge-${batchId}-${build.sourceKey}`,
     }));
 
-    const existingPresetIds = configs.map((cfg) => cfg.presetId);
+    const existingPresetIds = configsRef.current.map((cfg) => cfg.presetId);
     const mergedConfigs = createInitialConfigs(prefixedBuilds, createMongoIdGenerator(), {
       preserveItemPresetIds: result.sourceFormat === 'item-presets',
       reservedPresetIds: existingPresetIds,
     });
 
-    const nextCount = session.sourceCount + 1;
+    const nextCount = currentSession.sourceCount + 1;
     setSession({
       sourceLabel:
-        nextCount === 2 ? `${session.sourceLabel} + ${sourceLabel}` : `${nextCount} files merged`,
+        nextCount === 2
+          ? `${currentSession.sourceLabel} + ${sourceLabel}`
+          : `${nextCount} files merged`,
       sourceCount: nextCount,
-      sourceFormat: session.sourceFormat,
-      builds: [...session.builds, ...prefixedBuilds],
-      parseWarnings: [...session.parseWarnings, ...result.warnings],
+      sourceFormat: currentSession.sourceFormat,
+      sources: [
+        ...currentSession.sources,
+        { rawText, mergeBatchId: batchId },
+      ],
+      builds: [...currentSession.builds, ...prefixedBuilds],
+      parseWarnings: [...currentSession.parseWarnings, ...result.warnings],
     });
     setConfigs((prev) => [...prev, ...mergedConfigs]);
     setLoadError(null);
@@ -298,27 +468,152 @@ export function App() {
     }
   }
 
-  async function handleModLocaleFileLoad(file: File) {
-    if (file.size > MAX_PROFILE_BYTES) {
-      setLoadError(`“${file.name}” is larger than 50 MB.`);
+  async function handleModLocaleFilesLoad(files: readonly File[]) {
+    const epoch = localeEpochRef.current;
+    const fileReads = await Promise.all(
+      files.map(async (file) => {
+        if (file.size > MAX_PROFILE_BYTES) {
+          return {
+            ok: false as const,
+            fileName: file.name,
+            error: `“${file.name}” is larger than 50 MB.`,
+          };
+        }
+        try {
+          const text = await file.text();
+          return { ok: true as const, fileName: file.name, text };
+        } catch {
+          return {
+            ok: false as const,
+            fileName: file.name,
+            error: `Could not read “${file.name}”. Check that it is a valid UTF-8 JSON file.`,
+          };
+        }
+      }),
+    );
+
+    // Ignore stale in-flight file reads if Clear was clicked before reading finished.
+    if (localeEpochRef.current !== epoch) {
       return;
     }
 
-    try {
-      const text = await file.text();
-      const parsed = parseModLocaleJson(text);
-      if (!parsed.ok) {
-        setLoadError(parsed.error);
-        return;
+    const existingLocale = modLocaleRef.current;
+    const nextMap: Record<string, string> = existingLocale !== null ? { ...existingLocale.map } : {};
+    const nextWeaponTplSet = new Set<string>(existingLocale?.weaponTpls ?? []);
+    const nextFileNames: string[] = existingLocale !== null ? [...existingLocale.fileNames] : [];
+
+    // Re-parse readable files until newly discovered weaponTpls settle so reverse-ordered
+    // cross-file itemTplToClone chains (variant file sorted before base weapon file) resolve.
+    const readableReads = fileReads.filter((read) => read.ok);
+    const parsedByIndex = new Map<number, ReturnType<typeof parseModLocaleJson>>();
+    const syntaxFailedIndices = new Set<number>();
+    let weaponSetGrew = true;
+    while (weaponSetGrew) {
+      weaponSetGrew = false;
+      const beforeSize = nextWeaponTplSet.size;
+      for (let idx = 0; idx < readableReads.length; idx += 1) {
+        if (syntaxFailedIndices.has(idx)) continue;
+        const read = readableReads[idx];
+        if (read === undefined) continue;
+        const parsed = parseModLocaleJson(read.text, { knownWeaponTpls: nextWeaponTplSet });
+        parsedByIndex.set(idx, parsed);
+        if (parsed.ok) {
+          for (const tpl of parsed.weaponTpls) {
+            nextWeaponTplSet.add(tpl);
+          }
+        } else if (parsed.error.startsWith('Could not parse')) {
+          syntaxFailedIndices.add(idx);
+        }
       }
-      setModLocale({ fileName: file.name, map: parsed.map, count: parsed.count });
-      setLoadError(null);
-      setAnnouncement(
-        `Loaded ${parsed.count} custom item ${parsed.count === 1 ? 'name' : 'names'} from ${file.name} in memory.`,
-      );
-    } catch {
-      setLoadError(`Could not read “${file.name}”. Check that it is a valid UTF-8 JSON file.`);
+      if (nextWeaponTplSet.size > beforeSize) {
+        weaponSetGrew = true;
+      }
     }
+
+    let loadedFileCount = 0;
+    const errors: string[] = [];
+    let readableIdx = 0;
+
+    for (const read of fileReads) {
+      if (!read.ok) {
+        errors.push(read.error);
+        continue;
+      }
+      const parsed = parsedByIndex.get(readableIdx);
+      readableIdx += 1;
+      if (parsed === undefined || !parsed.ok) {
+        const detail = parsed !== undefined ? parsed.error : 'Could not parse file.';
+        errors.push(files.length === 1 ? detail : `“${read.fileName}”: ${detail}`);
+        continue;
+      }
+      for (const [id, name] of Object.entries(parsed.map)) {
+        nextMap[id] = name;
+      }
+      nextFileNames.push(read.fileName);
+      loadedFileCount += 1;
+    }
+
+    if (loadedFileCount === 0) {
+      setLoadError(errors.join(' '));
+      return;
+    }
+
+    const nextLocale: LoadedModLocale = {
+      fileNames: nextFileNames,
+      map: nextMap,
+      count: Object.keys(nextMap).length,
+      weaponTpls: [...nextWeaponTplSet].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    };
+
+    modLocaleRef.current = nextLocale;
+    setModLocale(nextLocale);
+
+    const currentSession = sessionRef.current;
+    if (currentSession !== null) {
+      const reparsed = reparseSessionWithOverlay(
+        currentSession,
+        configsRef.current,
+        activeBuildKeyRef.current,
+        nextLocale,
+      );
+      sessionRef.current = reparsed.nextSession;
+      configsRef.current = reparsed.nextConfigs;
+      activeBuildKeyRef.current = reparsed.nextActiveKey;
+      setSession(reparsed.nextSession);
+      setConfigs(reparsed.nextConfigs);
+      setActiveBuildKey(reparsed.nextActiveKey);
+    }
+
+    setLoadError(errors.length > 0 ? errors.join(' ') : null);
+    const label = formatModLocaleSourceLabel(nextLocale.fileNames);
+    const summaryParts: string[] = [];
+    if (nextLocale.count > 0) {
+      summaryParts.push(
+        `${nextLocale.count} custom item ${nextLocale.count === 1 ? 'name' : 'names'}`,
+      );
+    }
+    if (nextLocale.weaponTpls.length > 0) {
+      summaryParts.push(
+        `${nextLocale.weaponTpls.length} custom ${nextLocale.weaponTpls.length === 1 ? 'weapon' : 'weapons'}`,
+      );
+    }
+    setAnnouncement(`Loaded ${summaryParts.join(' and ')} from ${label} in memory.`);
+  }
+
+  function handleClearModLocale() {
+    localeEpochRef.current += 1;
+    modLocaleRef.current = null;
+    setModLocale(null);
+    if (session !== null) {
+      const reparsed = reparseSessionWithOverlay(session, configs, activeBuildKey, null);
+      sessionRef.current = reparsed.nextSession;
+      configsRef.current = reparsed.nextConfigs;
+      activeBuildKeyRef.current = reparsed.nextActiveKey;
+      setSession(reparsed.nextSession);
+      setConfigs(reparsed.nextConfigs);
+      setActiveBuildKey(reparsed.nextActiveKey);
+    }
+    setAnnouncement('Cleared loaded mod IDs.');
   }
 
   function handleFileInputChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -338,9 +633,9 @@ export function App() {
   }
 
   function handleLocaleInputChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (file !== undefined) {
-      void handleModLocaleFileLoad(file);
+    const files = event.target.files !== null ? Array.from(event.target.files) : [];
+    if (files.length > 0) {
+      void handleModLocaleFilesLoad(files);
     }
     event.target.value = '';
   }
@@ -936,8 +1231,9 @@ export function App() {
       <input
         ref={localeInputRef}
         type="file"
-        accept=".json,application/json"
-        aria-label="Load local mod en.json item names in memory"
+        multiple
+        accept=".json,.jsonc,.sptids,application/json"
+        aria-label="Load local mod en.json, .jsonc, .sptids, or WTT CustomItems files in memory"
         onChange={handleLocaleInputChange}
         className="sr-only"
       />
@@ -1043,17 +1339,23 @@ export function App() {
                       }}
                       className="flex min-h-[38px] w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                     >
-                      <span className="inline-flex items-center gap-2.5">
-                        <FileCodeIcon className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-                        <span>
-                          {modLocale !== null ? 'Replace' : 'Load'} mod{' '}
-                          <span translate="no">en.json</span>…
+                      <span className="inline-flex items-start gap-2.5">
+                        <FileCodeIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                        <span className="min-w-0">
+                          <span className="block">
+                            {modLocale !== null ? 'Add' : 'Load'} mod IDs…
+                          </span>
+                          <span className="block text-[11px] font-normal text-[var(--text-muted)]">
+                            <span translate="no">en.json</span> ·{' '}
+                            <span translate="no">.jsonc</span> ·{' '}
+                            <span translate="no">.sptids</span> · WTT
+                          </span>
                         </span>
                       </span>
                       {modLocale !== null ? (
                         <span
                           aria-hidden="true"
-                          className="h-2 w-2 rounded-full bg-[var(--accent-olive)]"
+                          className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent-olive)]"
                         />
                       ) : null}
                     </button>
@@ -1419,19 +1721,33 @@ export function App() {
                   {modLocale !== null ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--accent-olive-bg)] px-4 py-2 text-xs text-[var(--accent-olive)]">
                       <span className="truncate">
-                        Mod names from{' '}
-                        <strong className="font-semibold">{modLocale.fileName}</strong> (
-                        <span className="tabular-nums">
-                          {modLocale.count.toLocaleString('en-US')}
-                        </span>{' '}
-                        {modLocale.count === 1 ? 'entry' : 'entries'} · memory only)
+                        {modLocale.count > 0 ? 'Mod names from' : 'Mod IDs from'}{' '}
+                        <strong className="font-semibold">
+                          {formatModLocaleSourceLabel(modLocale.fileNames)}
+                        </strong>{' '}
+                        (
+                        {modLocale.count > 0 ? (
+                          <>
+                            <span className="tabular-nums">
+                              {modLocale.count.toLocaleString('en-US')}
+                            </span>{' '}
+                            {modLocale.count === 1 ? 'entry' : 'entries'}
+                          </>
+                        ) : null}
+                        {modLocale.count > 0 && modLocale.weaponTpls.length > 0 ? ' · ' : null}
+                        {modLocale.weaponTpls.length > 0 ? (
+                          <>
+                            <span className="tabular-nums">
+                              {modLocale.weaponTpls.length.toLocaleString('en-US')}
+                            </span>{' '}
+                            {modLocale.weaponTpls.length === 1 ? 'weapon' : 'weapons'}
+                          </>
+                        ) : null}
+                        {' · memory only)'}
                       </span>
                       <button
                         type="button"
-                        onClick={() => {
-                          setModLocale(null);
-                          setAnnouncement('Cleared loaded mod locale names.');
-                        }}
+                        onClick={handleClearModLocale}
                         className="btn-press inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded border border-[var(--accent-olive-border)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                       >
                         <XIcon className="h-3 w-3" />
@@ -1598,31 +1914,58 @@ export function App() {
                             <p className="m-0 text-xs text-[var(--text-secondary)]">
                               Your selected builds require these custom mod parts.
                             </p>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void handleCopyCustomDeps();
-                              }}
-                              className="btn-press inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
-                            >
-                              {copiedDeps === 'copied' ? (
-                                <>
-                                  <CheckIcon className="h-3.5 w-3.5 text-[var(--accent-olive)]" />
-                                  Copied IDs
-                                </>
-                              ) : copiedDeps === 'failed' ? (
-                                <>
-                                  <AlertTriangleIcon className="h-3.5 w-3.5 text-[var(--danger-text)]" />
-                                  Copy failed
-                                </>
-                              ) : (
-                                <>
-                                  <ClipboardIcon className="h-3.5 w-3.5" />
-                                  Copy IDs
-                                </>
-                              )}
-                            </button>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  localeInputRef.current?.click();
+                                }}
+                                className="btn-press inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-[var(--accent-amber-border)] bg-[var(--accent-amber-bg)] px-2.5 py-1 text-xs font-medium text-[var(--accent-amber)] hover:border-[var(--accent-amber)]"
+                              >
+                                <FileCodeIcon className="h-3.5 w-3.5" />
+                                {modLocale !== null ? 'Add mod IDs…' : 'Load mod IDs…'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void handleCopyCustomDeps();
+                                }}
+                                className="btn-press inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-amber)] hover:bg-[var(--bg-hover)]"
+                              >
+                                {copiedDeps === 'copied' ? (
+                                  <>
+                                    <CheckIcon className="h-3.5 w-3.5 text-[var(--accent-olive)]" />
+                                    Copied IDs
+                                  </>
+                                ) : copiedDeps === 'failed' ? (
+                                  <>
+                                    <AlertTriangleIcon className="h-3.5 w-3.5 text-[var(--danger-text)]" />
+                                    Copy failed
+                                  </>
+                                ) : (
+                                  <>
+                                    <ClipboardIcon className="h-3.5 w-3.5" />
+                                    Copy IDs
+                                  </>
+                                )}
+                              </button>
+                            </div>
                           </div>
+                          <p className="m-0 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                            Load mod <code translate="no">en.json(c)</code>, WTT{' '}
+                            <code translate="no">CustomItems</code>, or a{' '}
+                            <code translate="no">.sptids.jsonc</code> exported from your installed
+                            mods with{' '}
+                            <a
+                              href="https://github.com/TerribleTurtle/spt-id-lens"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-2 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+                            >
+                              SPT ID Lens
+                            </a>{' '}
+                            to name parts and detect stripped custom stash weapons.
+                          </p>
                           <ul className="workbench-scroll m-0 max-h-36 list-none space-y-1 overflow-y-auto rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2">
                             {customDependencies.map((dep) => (
                               <li
@@ -1765,6 +2108,28 @@ export function App() {
           </div>
 
           <nav aria-label="Project links" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <a
+              href="https://github.com/TerribleTurtle/spt-id-lens"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+            >
+              SPT ID Lens
+            </a>
+            <span aria-hidden="true" className="text-[var(--border-strong)]">
+              ·
+            </span>
+            <a
+              href="https://github.com/TerribleTurtle/spt-data-diff"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+            >
+              SPT Data Diff
+            </a>
+            <span aria-hidden="true" className="text-[var(--border-strong)]">
+              ·
+            </span>
             <a
               href="https://terribleturtles.dev"
               target="_blank"

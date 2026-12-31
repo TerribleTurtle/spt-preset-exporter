@@ -108,9 +108,17 @@ test.describe('Picker groups, inspector options, attachment tree, and mod locale
     await expect(inspector.getByText('Custom part')).toBeVisible();
     await expect(inspector).toContainText('69ee0000aaaa111122220001');
 
-    // Expand Custom mod parts (3) disclosure + Copy IDs
+    // Expand Custom mod parts (3) disclosure + inline Load mod IDs shortcut, SPT ID Lens tip, & Copy IDs
     await picker.locator('summary', { hasText: 'Custom mod parts' }).click();
     await expect(picker).toContainText('Custom mod parts (3)');
+    await expect(picker.getByRole('button', { name: 'Load mod IDs…' })).toBeVisible();
+    const idLensDrawerLink = picker.getByRole('link', { name: 'SPT ID Lens' });
+    await expect(idLensDrawerLink).toHaveAttribute(
+      'href',
+      'https://github.com/TerribleTurtle/spt-id-lens',
+    );
+    await expect(idLensDrawerLink).toHaveAttribute('target', '_blank');
+    await expect(idLensDrawerLink).toHaveAttribute('rel', 'noopener noreferrer');
     await picker.getByRole('button', { name: 'Copy IDs' }).click();
     await expect(picker.getByRole('button', { name: 'Copied IDs' })).toBeVisible();
 
@@ -126,13 +134,13 @@ test.describe('Picker groups, inspector options, attachment tree, and mod locale
     await inspector.locator('summary', { hasText: 'Parts list' }).click();
     await expect(inspector).toContainText('69ee0000aaaa111122220002');
 
-    // More -> Load mod en.json...
+    // More -> Load mod IDs...
     const moreButton = page.getByRole('button', { name: 'More' });
     await expect(moreButton.locator('span.rounded-full')).toHaveCount(0);
     await moreButton.click();
     const [localeChooser] = await Promise.all([
       page.waitForEvent('filechooser'),
-      page.getByRole('button', { name: /Load mod en\.json…/u }).click(),
+      page.locator('header').getByRole('button', { name: /Load mod IDs…/u }).click(),
     ]);
     await localeChooser.setFiles(MOD_LOCALE_PATH);
 
@@ -258,5 +266,287 @@ test.describe('Picker groups, inspector options, attachment tree, and mod locale
     await inspector.locator('summary', { hasText: 'Export options & IDs' }).click();
     const rotatedFirstId = await inspector.getByLabel('Preset ID').inputValue();
     expect(rotatedFirstId).not.toBe(regeneratedFirstId);
+  });
+
+  test('supports multi-file cumulative .jsonc/.sptids/WTT overlay, updates custom stash/equipped names, and detects stripped custom weapons', async ({
+    page,
+  }) => {
+    const CUSTOM_RIFLE_TPL = '69cc00001111222233330001';
+    const CUSTOM_STRIPPED_TPL = '69cc00001111222233330002';
+    const CUSTOM_MUZZLE_TPL = '69cc00001111222233330003';
+
+    const customProfileJson = JSON.stringify({
+      userbuilds: {
+        weaponBuilds: [
+          {
+            Id: '66f0d1000000000000000099',
+            Name: 'Saved Vanilla M4',
+            Root: '66f0d1100000000000000099',
+            Items: [
+              { _id: '66f0d1100000000000000099', _tpl: '5447a9cd4bdc2dbd208b4567' },
+              {
+                _id: '66f0d1100000000000000098',
+                _tpl: CUSTOM_MUZZLE_TPL,
+                parentId: '66f0d1100000000000000099',
+                slotId: 'mod_muzzle',
+              },
+            ],
+          },
+        ],
+      },
+      characters: {
+        pmc: {
+          Inventory: {
+            equipment: 'equip_root',
+            stash: 'stash_root',
+            items: [
+              { _id: 'equip_root', _tpl: '55d7217a4bdc2d86028b456d' },
+              { _id: 'stash_root', _tpl: '566abbc34bdc2d92178b4576' },
+              {
+                _id: 'eq_custom_rifle',
+                _tpl: CUSTOM_RIFLE_TPL,
+                parentId: 'equip_root',
+                slotId: 'FirstPrimaryWeapon',
+              },
+              {
+                _id: 'stash_stripped_pistol',
+                _tpl: CUSTOM_STRIPPED_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Paste JSON' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Paste JSON' });
+    await dialog.locator('textarea').fill(customProfileJson);
+    await dialog.getByRole('button', { name: 'Load JSON' }).click();
+    await expect(dialog).toBeHidden();
+
+    const picker = page.locator('section[aria-labelledby="picker-heading"]');
+    const inspector = page.locator('section[aria-labelledby="inspector-heading"]');
+
+    // Before loading mod IDs: equipped custom weapon uses raw 24-hex name, stripped custom stash weapon is not matched
+    await expect(picker.getByRole('heading', { name: /Stash & equipped \(1\)/u })).toBeVisible();
+    await expect(
+      picker.getByRole('button', { name: new RegExp(`${CUSTOM_RIFLE_TPL} \\(Primary\\)`, 'u') }),
+    ).toBeVisible();
+
+    // Verify locale input accepts multiple .json/.jsonc/.sptids files
+    const localeInput = page.locator('input[type="file"][multiple]');
+    await expect(localeInput).toHaveAttribute('accept', /\.json,\.jsonc,\.sptids/u);
+
+    // Load 2 files together: WTT CustomItems JSONC (comments + trailing comma) + .sptids v1
+    const wttJsonc = `{
+      // WTT CustomItems definition with trailing commas
+      "${CUSTOM_RIFLE_TPL}": {
+        "itemTplToClone": "5447a9cd4bdc2dbd208b4567",
+        "locales": {
+          "en": {
+            "name": "MK18 Mod 1 Full",
+            "shortName": "MK18 Mod 1",
+          },
+        },
+      },
+    }`;
+    const sptidsV1 = JSON.stringify({
+      schemaVersion: 1,
+      [CUSTOM_STRIPPED_TPL]: {
+        name: 'Custom 2011 Tactical',
+        shortName: 'Custom 2011',
+        kind: 'item',
+        parentId: '5447b5cf4bdc2d65278b4567',
+      },
+    });
+
+    const moreButton = page.getByRole('button', { name: 'More' });
+    await moreButton.click();
+    const [firstChooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: /Load mod IDs…/u }).click(),
+    ]);
+    await firstChooser.setFiles([
+      { name: 'wtt-weapons.jsonc', mimeType: 'application/json', buffer: Buffer.from(wttJsonc) },
+      { name: 'custom.sptids', mimeType: 'application/json', buffer: Buffer.from(sptidsV1) },
+    ]);
+
+    // Banner reports merged files, entries, and weapons; stripped weapon matches; equipped default name updates
+    await expect(picker).toContainText(
+      'Mod names from wtt-weapons.jsonc + custom.sptids (2 entries · 2 weapons · memory only)',
+    );
+    await expect(picker.getByRole('heading', { name: /Stash & equipped \(2\)/u })).toBeVisible();
+    await expect(picker.getByRole('button', { name: /MK18 Mod 1 \(Primary\)/u })).toBeVisible();
+    await expect(picker.getByRole('button', { name: /Custom 2011 \(Stash\)/u })).toBeVisible();
+
+    // Selecting equipped custom weapon shows updated default name in Inspector too
+    await picker.getByRole('button', { name: /MK18 Mod 1 \(Primary\)/u }).click();
+    await expect(inspector.getByLabel('Preset name')).toHaveValue('MK18 Mod 1 (Primary)');
+
+    // Cumulative merge: add a 3rd locale file via the inline Custom mod parts button without losing previous files
+    const extraLocaleJson = JSON.stringify({
+      [`${CUSTOM_MUZZLE_TPL} ShortName`]: 'SureFire RC2',
+    });
+    await picker.locator('summary', { hasText: 'Custom mod parts' }).click();
+    const [secondChooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      picker.getByRole('button', { name: 'Add mod IDs…' }).click(),
+    ]);
+    await secondChooser.setFiles([
+      { name: 'extra-en.json', mimeType: 'application/json', buffer: Buffer.from(extraLocaleJson) },
+    ]);
+
+    await expect(picker).toContainText('Mod names from 3 files (3 entries · 2 weapons · memory only)');
+    await expect(picker).toContainText('SureFire RC2');
+    await expect(picker.getByRole('button', { name: /Custom 2011 \(Stash\)/u })).toBeVisible();
+
+    // Clear removes overlay, reverts unedited default name, and drops stripped custom stash weapon
+    await picker.getByRole('button', { name: 'Clear' }).click();
+    await expect(picker).not.toContainText('memory only');
+    await expect(picker.getByRole('heading', { name: /Stash & equipped \(1\)/u })).toBeVisible();
+    await expect(
+      picker.getByRole('button', { name: new RegExp(`${CUSTOM_RIFLE_TPL} \\(Primary\\)`, 'u') }),
+    ).toBeVisible();
+    await expect(picker.getByRole('button', { name: /Custom 2011 \(Stash\)/u })).toHaveCount(0);
+  });
+
+  test('recovers from partial multi-file errors, resolves reverse-ordered cross-file clones, preserves manual renames, and supports mod-first profile loading', async ({
+    page,
+  }) => {
+    const BASE_CUSTOM_TPL = '69dd00001111222233330001';
+    const VARIANT_CUSTOM_TPL = '69dd00001111222233330002';
+
+    const mixedProfile = JSON.stringify({
+      userbuilds: { weaponBuilds: [] },
+      characters: {
+        pmc: {
+          Inventory: {
+            equipment: 'equip_root',
+            stash: 'stash_root',
+            items: [
+              { _id: 'equip_root', _tpl: '55d7217a4bdc2d86028b456d' },
+              { _id: 'stash_root', _tpl: '566abbc34bdc2d92178b4576' },
+              {
+                _id: 'eq_base',
+                _tpl: BASE_CUSTOM_TPL,
+                parentId: 'equip_root',
+                slotId: 'FirstPrimaryWeapon',
+              },
+              {
+                _id: 'stash_stripped_variant',
+                _tpl: VARIANT_CUSTOM_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Paste JSON' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Paste JSON' });
+    await dialog.locator('textarea').fill(mixedProfile);
+    await dialog.getByRole('button', { name: 'Load JSON' }).click();
+    await expect(dialog).toBeHidden();
+
+    const picker = page.locator('section[aria-labelledby="picker-heading"]');
+    const inspector = page.locator('section[aria-labelledby="inspector-heading"]');
+    const output = page.locator('section[aria-labelledby="output-heading"]');
+
+    // Manually rename the equipped custom gun before loading mod files
+    await inspector.getByLabel('Preset name').fill('Operator Custom Rifle');
+    await expect(picker.getByRole('button', { name: /Operator Custom Rifle/u })).toBeVisible();
+
+    // Multi-file pick with reverse-ordered cross-file clone (variant BEFORE base) + 1 broken JSONC file
+    const variantOnlyJson = JSON.stringify({
+      [VARIANT_CUSTOM_TPL]: {
+        itemTplToClone: BASE_CUSTOM_TPL,
+      },
+    });
+    const brokenJsonc = `{ "${BASE_CUSTOM_TPL}": "Broken" /* unterminated`;
+    const baseAndNamesJsonc = `{
+      "${BASE_CUSTOM_TPL}": {
+        "itemTplToClone": "5447a9cd4bdc2dbd208b4567",
+        "locales": { "en": { "shortName": "MK18 Base" } },
+      },
+      "${VARIANT_CUSTOM_TPL} ShortName": "MK18 FDE",
+    }`;
+
+    const moreButton = page.getByRole('button', { name: 'More' });
+    await moreButton.click();
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: /Load mod IDs…/u }).click(),
+    ]);
+    await chooser.setFiles([
+      { name: 'a-variant.json', mimeType: 'application/json', buffer: Buffer.from(variantOnlyJson) },
+      { name: 'broken.jsonc', mimeType: 'application/json', buffer: Buffer.from(brokenJsonc) },
+      {
+        name: 'z-base.jsonc',
+        mimeType: 'application/json',
+        buffer: Buffer.from(baseAndNamesJsonc),
+      },
+    ]);
+
+    // Partial failure surfaces error alert for broken.jsonc while still merging valid files & resolving reverse clone
+    const alert = page.locator('main [role="alert"]').first();
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText('broken.jsonc');
+    await alert.getByRole('button', { name: 'Dismiss error' }).click();
+    await expect(alert).toBeHidden();
+
+    await expect(picker).toContainText(
+      'Mod names from a-variant.json + z-base.jsonc (2 entries · 2 weapons · memory only)',
+    );
+    // Manual rename is preserved on eq_base while stripped variant is detected with overlay name
+    await expect(picker.getByRole('button', { name: /Operator Custom Rifle/u })).toBeVisible();
+    await expect(picker.getByRole('button', { name: /MK18 FDE \(Stash\)/u })).toBeVisible();
+
+    // Load-order permutation: open a profile containing ONLY the stripped custom stash weapon while mod IDs are already in memory
+    const strippedOnlyProfile = JSON.stringify({
+      userbuilds: { weaponBuilds: [] },
+      characters: {
+        pmc: {
+          Inventory: {
+            equipment: 'equip_root',
+            stash: 'stash_root',
+            items: [
+              { _id: 'equip_root', _tpl: '55d7217a4bdc2d86028b456d' },
+              { _id: 'stash_root', _tpl: '566abbc34bdc2d92178b4576' },
+              {
+                _id: 'stash_only_variant',
+                _tpl: VARIANT_CUSTOM_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    await moreButton.click();
+    await page.getByRole('button', { name: 'Paste JSON…' }).click();
+    await dialog.locator('textarea').fill(strippedOnlyProfile);
+    await dialog.getByRole('button', { name: 'Replace current' }).click();
+    await expect(dialog).toBeHidden();
+
+    // Stripped-only profile loads cleanly, auto-selects, and exports overlay name in Locale JSON
+    await expect(picker).toContainText('1 of 1 selected');
+    await expect(picker.getByRole('button', { name: /MK18 FDE \(Stash\)/u })).toBeVisible();
+    await output.getByRole('tab', { name: /Locale JSON/u }).click();
+    await expect(output.locator('pre code')).toContainText('MK18 FDE (Stash)');
+
+    // Manually rename then Clear mod IDs -> custom-only session stays intact and manual rename survives
+    await inspector.getByLabel('Preset name').fill('Kept Boss Rifle');
+    await picker.getByRole('button', { name: 'Clear' }).click();
+    await expect(picker).not.toContainText('memory only');
+    await expect(picker.getByRole('button', { name: /Kept Boss Rifle/u })).toBeVisible();
+    await expect(output.locator('pre code')).toContainText('Kept Boss Rifle');
   });
 });

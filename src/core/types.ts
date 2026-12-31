@@ -217,6 +217,7 @@ export type ParseModLocaleResult =
       readonly ok: true;
       readonly map: Readonly<Record<string, string>>;
       readonly count: number;
+      readonly weaponTpls: readonly string[];
     }
   | {
       readonly ok: false;
