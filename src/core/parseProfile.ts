@@ -1,4 +1,4 @@
-import { isKnownWeaponTpl, resolveItemName } from './itemNames';
+import { isKnownWeaponTpl, resolveItemName, resolveItemNameWithOverlay } from './itemNames';
 import type {
   ParsedWeaponBuild,
   ParseWeaponBuildsResult,
@@ -288,7 +288,29 @@ function readPmcInventory(root: Record<string, unknown>): Record<string, unknown
   return isRecord(inventory) ? inventory : null;
 }
 
-function extractPmcInventoryWeapons(root: Record<string, unknown>): readonly ParsedWeaponBuild[] {
+interface InventoryExtractionOptions {
+  readonly customItemNames?: Readonly<Record<string, string>>;
+  readonly customWeaponTpls?: ReadonlySet<string>;
+}
+
+function normalizeWeaponTplSet(
+  input: ReadonlySet<string> | readonly string[] | undefined,
+): ReadonlySet<string> | undefined {
+  if (input === undefined) return undefined;
+  const normalized = new Set<string>();
+  for (const id of input) {
+    const clean = id.trim().toLowerCase();
+    if (clean.length > 0) {
+      normalized.add(clean);
+    }
+  }
+  return normalized.size > 0 ? normalized : undefined;
+}
+
+function extractPmcInventoryWeapons(
+  root: Record<string, unknown>,
+  options: InventoryExtractionOptions = {},
+): readonly ParsedWeaponBuild[] {
   const inventory = readPmcInventory(root);
   if (inventory === null) {
     return [];
@@ -379,7 +401,7 @@ function extractPmcInventoryWeapons(root: Record<string, unknown>): readonly Par
 
     const directChildren = childrenByParent.get(item._id) ?? [];
     if (
-      isKnownWeaponTpl(item._tpl) ||
+      isKnownWeaponTpl(item._tpl, options.customWeaponTpls) ||
       (resolveItemName(item._tpl).isCustom && matchesCustomWeaponHeuristic(directChildren))
     ) {
       candidateRoots.push(item);
@@ -432,7 +454,10 @@ function extractPmcInventoryWeapons(root: Record<string, unknown>): readonly Par
   // Disambiguate duplicate display names within the same location bucket (e.g. AK-74N (Stash #1), AK-74N (Stash #2))
   const labelTotals = new Map<string, number>();
   for (const entry of detected) {
-    const baseName = resolveItemName(entry.root._tpl).displayName;
+    const baseName = resolveItemNameWithOverlay(
+      entry.root._tpl,
+      options.customItemNames,
+    ).displayName;
     const key = `${baseName}|${entry.locationLabel}`;
     labelTotals.set(key, (labelTotals.get(key) ?? 0) + 1);
   }
@@ -443,7 +468,10 @@ function extractPmcInventoryWeapons(root: Record<string, unknown>): readonly Par
   for (let i = 0; i < detected.length; i += 1) {
     const entry = detected[i];
     if (entry === undefined) continue;
-    const baseName = resolveItemName(entry.root._tpl).displayName;
+    const baseName = resolveItemNameWithOverlay(
+      entry.root._tpl,
+      options.customItemNames,
+    ).displayName;
     const key = `${baseName}|${entry.locationLabel}`;
     const total = labelTotals.get(key) ?? 1;
     const indexInGroup = (labelSeen.get(key) ?? 0) + 1;
@@ -455,7 +483,7 @@ function extractPmcInventoryWeapons(root: Record<string, unknown>): readonly Par
     const sourcePrefix =
       entry.origin === 'equipped'
         ? `equipped-${entry.root.slotId ?? i}`
-        : `stash-${i}`;
+        : 'stash';
 
     builds.push({
       sourceKey: `${sourcePrefix}-${entry.root._id}`,
@@ -492,7 +520,10 @@ interface ExtractedBuildSources {
   readonly magazineBuildCount: number;
 }
 
-function extractRawBuilds(root: unknown): ExtractedBuildSources | null {
+function extractRawBuilds(
+  root: unknown,
+  inventoryOptions: InventoryExtractionOptions = {},
+): ExtractedBuildSources | null {
   if (isUnknownArray(root)) {
     return {
       sourceFormat: 'build-array',
@@ -507,7 +538,7 @@ function extractRawBuilds(root: unknown): ExtractedBuildSources | null {
     return null;
   }
 
-  const inventoryBuilds = extractPmcInventoryWeapons(root);
+  const inventoryBuilds = extractPmcInventoryWeapons(root, inventoryOptions);
 
   // 1. Standard SPT 3.11 / 4.x / 5.0 full profile: profile.userbuilds.weaponBuilds (+ PMC inventory)
   const userbuilds = root['userbuilds'];
@@ -622,6 +653,8 @@ export const MAX_PROFILE_BYTES = 50 * 1024 * 1024;
 
 export interface ParseWeaponBuildsOptions {
   readonly maxBytes?: number;
+  readonly customItemNames?: Readonly<Record<string, string>>;
+  readonly customWeaponTpls?: ReadonlySet<string> | readonly string[];
 }
 
 function exceedsByteLimit(input: string, maxBytes: number): boolean {
@@ -688,7 +721,11 @@ export function parseWeaponBuilds(
     };
   }
 
-  const extracted = extractRawBuilds(parsed);
+  const customWeaponTpls = normalizeWeaponTplSet(options.customWeaponTpls);
+  const extracted = extractRawBuilds(parsed, {
+    ...(options.customItemNames !== undefined ? { customItemNames: options.customItemNames } : {}),
+    ...(customWeaponTpls !== undefined ? { customWeaponTpls } : {}),
+  });
   if (extracted === null) {
     return {
       ok: false,

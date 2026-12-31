@@ -526,4 +526,108 @@ describe('parseWeaponBuilds', () => {
     // 1 item for Saved M4 + 2 items for Secondary M4 (root + mag, ammo stripped)
     expect(assortOut.assort.items).toHaveLength(3);
   });
+
+  it('uses custom item name overlay for equipped/stash default names and detects stripped custom weapons when customWeaponTpls is provided', () => {
+    const CUSTOM_RIFLE_TPL = '69cc00001111222233330001';
+    const CUSTOM_STRIPPED_TPL = '69cc00001111222233330002';
+    const CUSTOM_LOOSE_PART_TPL = '69cc00001111222233330003';
+
+    const profileJson = JSON.stringify({
+      userbuilds: { weaponBuilds: [] },
+      characters: {
+        pmc: {
+          Inventory: {
+            equipment: 'equip_root',
+            stash: 'stash_root',
+            items: [
+              { _id: 'equip_root', _tpl: '55d7217a4bdc2d86028b456d' },
+              { _id: 'stash_root', _tpl: '5811ce772459770e9e5f9532' },
+              // Equipped custom weapon
+              {
+                _id: 'eq_custom',
+                _tpl: CUSTOM_RIFLE_TPL,
+                parentId: 'equip_root',
+                slotId: 'FirstPrimaryWeapon',
+              },
+              // Stripped (0-attachment) custom weapon placed BEFORE the modded stash gun
+              {
+                _id: 'stash_stripped_custom',
+                _tpl: CUSTOM_STRIPPED_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+              // Two custom modded weapons in stash sharing the same _tpl
+              {
+                _id: 'stash_custom_1',
+                _tpl: CUSTOM_RIFLE_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+              {
+                _id: 'stash_custom_1_grip',
+                _tpl: CUSTOM_LOOSE_PART_TPL,
+                parentId: 'stash_custom_1',
+                slotId: 'mod_pistol_grip',
+              },
+              {
+                _id: 'stash_custom_2',
+                _tpl: CUSTOM_RIFLE_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+              {
+                _id: 'stash_custom_2_grip',
+                _tpl: CUSTOM_LOOSE_PART_TPL,
+                parentId: 'stash_custom_2',
+                slotId: 'mod_pistol_grip',
+              },
+              // Loose custom non-weapon attachment in stash -> must never be matched as a weapon
+              {
+                _id: 'stash_loose_part',
+                _tpl: CUSTOM_LOOSE_PART_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    // Without custom overlay / weaponTpls: stripped custom weapon is NOT matched, and names use raw IDs
+    const withoutOverlay = parseWeaponBuilds(profileJson);
+    expect(withoutOverlay.ok).toBe(true);
+    if (!withoutOverlay.ok) return;
+    expect(withoutOverlay.builds).toHaveLength(3);
+    const byRootPlain = new Map(withoutOverlay.builds.map((b) => [b.rootItemId, b]));
+    expect(byRootPlain.has('stash_stripped_custom')).toBe(false);
+    expect(byRootPlain.get('eq_custom')?.name).toBe(`${CUSTOM_RIFLE_TPL} (Primary)`);
+    expect(byRootPlain.get('stash_custom_1')?.name).toBe(`${CUSTOM_RIFLE_TPL} (Stash #1)`);
+
+    // With overlay + customWeaponTpls: stripped custom weapon matches, default names use overlay, and existing sourceKeys stay stable
+    const withOverlay = parseWeaponBuilds(profileJson, {
+      customItemNames: {
+        [CUSTOM_RIFLE_TPL]: 'MK18 Mod 1',
+        [CUSTOM_STRIPPED_TPL]: 'Custom 2011',
+        [CUSTOM_LOOSE_PART_TPL]: 'Custom Grip',
+      },
+      customWeaponTpls: [CUSTOM_RIFLE_TPL, CUSTOM_STRIPPED_TPL],
+    });
+    expect(withOverlay.ok).toBe(true);
+    if (!withOverlay.ok) return;
+
+    expect(withOverlay.builds).toHaveLength(4);
+    const byRootOverlay = new Map(withOverlay.builds.map((b) => [b.rootItemId, b]));
+    expect(byRootOverlay.get('eq_custom')?.name).toBe('MK18 Mod 1 (Primary)');
+    expect(byRootOverlay.get('stash_stripped_custom')?.name).toBe('Custom 2011 (Stash)');
+    expect(byRootOverlay.get('stash_stripped_custom')?.origin).toBe('stash');
+    expect(byRootOverlay.get('stash_custom_1')?.name).toBe('MK18 Mod 1 (Stash #1)');
+    expect(byRootOverlay.get('stash_custom_2')?.name).toBe('MK18 Mod 1 (Stash #2)');
+    expect(byRootOverlay.has('stash_loose_part')).toBe(false);
+
+    // Existing stash build sourceKey must remain stable even when a stripped weapon is inserted earlier
+    expect(byRootOverlay.get('stash_custom_1')?.sourceKey).toBe(
+      byRootPlain.get('stash_custom_1')?.sourceKey,
+    );
+  });
 });

@@ -259,4 +259,150 @@ test.describe('Picker groups, inspector options, attachment tree, and mod locale
     const rotatedFirstId = await inspector.getByLabel('Preset ID').inputValue();
     expect(rotatedFirstId).not.toBe(regeneratedFirstId);
   });
+
+  test('supports multi-file cumulative .jsonc/.sptids/WTT overlay, updates custom stash/equipped names, and detects stripped custom weapons', async ({
+    page,
+  }) => {
+    const CUSTOM_RIFLE_TPL = '69cc00001111222233330001';
+    const CUSTOM_STRIPPED_TPL = '69cc00001111222233330002';
+    const CUSTOM_MUZZLE_TPL = '69cc00001111222233330003';
+
+    const customProfileJson = JSON.stringify({
+      userbuilds: {
+        weaponBuilds: [
+          {
+            Id: '66f0d1000000000000000099',
+            Name: 'Saved Vanilla M4',
+            Root: '66f0d1100000000000000099',
+            Items: [
+              { _id: '66f0d1100000000000000099', _tpl: '5447a9cd4bdc2dbd208b4567' },
+              {
+                _id: '66f0d1100000000000000098',
+                _tpl: CUSTOM_MUZZLE_TPL,
+                parentId: '66f0d1100000000000000099',
+                slotId: 'mod_muzzle',
+              },
+            ],
+          },
+        ],
+      },
+      characters: {
+        pmc: {
+          Inventory: {
+            equipment: 'equip_root',
+            stash: 'stash_root',
+            items: [
+              { _id: 'equip_root', _tpl: '55d7217a4bdc2d86028b456d' },
+              { _id: 'stash_root', _tpl: '566abbc34bdc2d92178b4576' },
+              {
+                _id: 'eq_custom_rifle',
+                _tpl: CUSTOM_RIFLE_TPL,
+                parentId: 'equip_root',
+                slotId: 'FirstPrimaryWeapon',
+              },
+              {
+                _id: 'stash_stripped_pistol',
+                _tpl: CUSTOM_STRIPPED_TPL,
+                parentId: 'stash_root',
+                slotId: 'hideout',
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Paste JSON' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Paste JSON' });
+    await dialog.locator('textarea').fill(customProfileJson);
+    await dialog.getByRole('button', { name: 'Load JSON' }).click();
+    await expect(dialog).toBeHidden();
+
+    const picker = page.locator('section[aria-labelledby="picker-heading"]');
+    const inspector = page.locator('section[aria-labelledby="inspector-heading"]');
+
+    // Before loading mod IDs: equipped custom weapon uses raw 24-hex name, stripped custom stash weapon is not matched
+    await expect(picker.getByRole('heading', { name: /Stash & equipped \(1\)/u })).toBeVisible();
+    await expect(
+      picker.getByRole('button', { name: new RegExp(`${CUSTOM_RIFLE_TPL} \\(Primary\\)`, 'u') }),
+    ).toBeVisible();
+
+    // Verify locale input accepts multiple .json/.jsonc/.sptids files
+    const localeInput = page.locator('input[type="file"][multiple]');
+    await expect(localeInput).toHaveAttribute('accept', /\.json,\.jsonc,\.sptids/u);
+
+    // Load 2 files together: WTT CustomItems JSONC (comments + trailing comma) + .sptids v1
+    const wttJsonc = `{
+      // WTT CustomItems definition with trailing commas
+      "${CUSTOM_RIFLE_TPL}": {
+        "itemTplToClone": "5447a9cd4bdc2dbd208b4567",
+        "locales": {
+          "en": {
+            "name": "MK18 Mod 1 Full",
+            "shortName": "MK18 Mod 1",
+          },
+        },
+      },
+    }`;
+    const sptidsV1 = JSON.stringify({
+      schemaVersion: 1,
+      [CUSTOM_STRIPPED_TPL]: {
+        name: 'Custom 2011 Tactical',
+        shortName: 'Custom 2011',
+        kind: 'item',
+        parentId: '5447b5cf4bdc2d65278b4567',
+      },
+    });
+
+    const moreButton = page.getByRole('button', { name: 'More' });
+    await moreButton.click();
+    const [firstChooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: /Load mod en\.json…/u }).click(),
+    ]);
+    await firstChooser.setFiles([
+      { name: 'wtt-weapons.jsonc', mimeType: 'application/json', buffer: Buffer.from(wttJsonc) },
+      { name: 'custom.sptids', mimeType: 'application/json', buffer: Buffer.from(sptidsV1) },
+    ]);
+
+    // Banner reports merged files, entries, and weapons; stripped weapon matches; equipped default name updates
+    await expect(picker).toContainText(
+      'Mod names from wtt-weapons.jsonc + custom.sptids (2 entries · 2 weapons · memory only)',
+    );
+    await expect(picker.getByRole('heading', { name: /Stash & equipped \(2\)/u })).toBeVisible();
+    await expect(picker.getByRole('button', { name: /MK18 Mod 1 \(Primary\)/u })).toBeVisible();
+    await expect(picker.getByRole('button', { name: /Custom 2011 \(Stash\)/u })).toBeVisible();
+
+    // Selecting equipped custom weapon shows updated default name in Inspector too
+    await picker.getByRole('button', { name: /MK18 Mod 1 \(Primary\)/u }).click();
+    await expect(inspector.getByLabel('Preset name')).toHaveValue('MK18 Mod 1 (Primary)');
+
+    // Cumulative merge: add a 3rd locale file for the custom muzzle without losing previous files
+    const extraLocaleJson = JSON.stringify({
+      [`${CUSTOM_MUZZLE_TPL} ShortName`]: 'SureFire RC2',
+    });
+    await moreButton.click();
+    const [secondChooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: /Add mod en\.json…/u }).click(),
+    ]);
+    await secondChooser.setFiles([
+      { name: 'extra-en.json', mimeType: 'application/json', buffer: Buffer.from(extraLocaleJson) },
+    ]);
+
+    await expect(picker).toContainText('Mod names from 3 files (3 entries · 2 weapons · memory only)');
+    await picker.locator('summary', { hasText: 'Custom mod parts' }).click();
+    await expect(picker).toContainText('SureFire RC2');
+    await expect(picker.getByRole('button', { name: /Custom 2011 \(Stash\)/u })).toBeVisible();
+
+    // Clear removes overlay, reverts unedited default name, and drops stripped custom stash weapon
+    await picker.getByRole('button', { name: 'Clear' }).click();
+    await expect(picker).not.toContainText('memory only');
+    await expect(picker.getByRole('heading', { name: /Stash & equipped \(1\)/u })).toBeVisible();
+    await expect(
+      picker.getByRole('button', { name: new RegExp(`${CUSTOM_RIFLE_TPL} \\(Primary\\)`, 'u') }),
+    ).toBeVisible();
+    await expect(picker.getByRole('button', { name: /Custom 2011 \(Stash\)/u })).toHaveCount(0);
+  });
 });

@@ -22,6 +22,22 @@ const BUNDLED_WEAPON_TPLS: ReadonlySet<string> = new Set(
   bundledWeaponTemplates.map((id) => id.toLowerCase()),
 );
 
+// EFT firearm category nodes under root Weapon (5422acb9af1c889c16000029),
+// intentionally excluding SpecialWeapon (5447bee84bdc2dc3278b4569, flare guns).
+const FIREARM_PARENT_IDS: ReadonlySet<string> = new Set([
+  '5422acb9af1c889c16000029', // Weapon (root)
+  '5447b5cf4bdc2d65278b4567', // Pistol
+  '5447b5e04bdc2d62278b4567', // SMG
+  '5447b5f14bdc2d61278b4567', // Assault rifle
+  '5447b5fc4bdc2d87278b4567', // Assault carbine
+  '5447b6094bdc2dc3278b4567', // Shotgun
+  '5447b6194bdc2d67278b4567', // Marksman rifle
+  '5447b6254bdc2dc3278b4568', // Sniper rifle
+  '5447bed64bdc2d97278b4568', // Machinegun
+  '5447bedf4bdc2d87278b4568', // Grenade launcher
+  '617f1ef5e8b54b0998387733', // Revolver
+]);
+
 const MAX_LOCALE_BYTES = 50 * 1024 * 1024;
 const PLAIN_TPL_KEY_RE = /^([0-9a-f]{24})$/i;
 const SHORT_NAME_KEY_RE = /^([0-9a-f]{24}) ShortName$/i;
@@ -31,8 +47,56 @@ export function getBundledItemCount(): number {
   return BUNDLED_LOOKUP.size;
 }
 
-export function isKnownWeaponTpl(tplId: string): boolean {
-  return BUNDLED_WEAPON_TPLS.has(tplId.trim().toLowerCase());
+function isFirearmParentId(parentId: string): boolean {
+  return FIREARM_PARENT_IDS.has(parentId.trim().toLowerCase());
+}
+
+export function isKnownWeaponTpl(
+  tplId: string,
+  extraWeaponTpls?: ReadonlySet<string>,
+): boolean {
+  const trimmed = tplId.trim();
+  const normalized = trimmed.toLowerCase();
+  if (BUNDLED_WEAPON_TPLS.has(normalized)) {
+    return true;
+  }
+  if (extraWeaponTpls === undefined) {
+    return false;
+  }
+  return extraWeaponTpls.has(normalized) || extraWeaponTpls.has(trimmed);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function readOwnProp(
+  obj: Readonly<Record<string, unknown>>,
+  keys: readonly string[],
+): unknown {
+  for (const key of keys) {
+    if (Object.hasOwn(obj, key)) {
+      return obj[key];
+    }
+  }
+  return undefined;
+}
+
+function readOwnNonEmptyString(
+  obj: Readonly<Record<string, unknown>>,
+  keys: readonly string[],
+): string | undefined {
+  for (const key of keys) {
+    if (!Object.hasOwn(obj, key)) continue;
+    const value = obj[key];
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed.length > 0) {
+        return trimmed;
+      }
+    }
+  }
+  return undefined;
 }
 
 function readOwnString(
@@ -44,6 +108,148 @@ function readOwnString(
   }
   const value = map[key];
   return typeof value === 'string' ? value : undefined;
+}
+
+export function stripJsonc(raw: string): string {
+  const input = raw.startsWith('\uFEFF') ? raw.slice(1) : raw;
+
+  // Pass 1: strip // and /* */ comments outside string literals
+  const noComments: string[] = [];
+  let chunkStart = 0;
+  let inString = false;
+  let i = 0;
+  const len = input.length;
+
+  while (i < len) {
+    const ch = input[i];
+    if (inString) {
+      if (ch === '\\') {
+        i += 2;
+        continue;
+      }
+      if (ch === '"') {
+        inString = false;
+      }
+      i += 1;
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+      i += 1;
+      continue;
+    }
+
+    if (ch === '/' && i + 1 < len) {
+      const next = input[i + 1];
+      if (next === '/') {
+        if (i > chunkStart) {
+          noComments.push(input.slice(chunkStart, i));
+        }
+        i += 2;
+        while (i < len && input[i] !== '\n' && input[i] !== '\r') {
+          i += 1;
+        }
+        chunkStart = i;
+        continue;
+      }
+      if (next === '*') {
+        const closeIndex = input.indexOf('*/', i + 2);
+        if (closeIndex === -1) {
+          // Leave unterminated block comment intact so JSON.parse fails loudly.
+          break;
+        }
+        if (i > chunkStart) {
+          noComments.push(input.slice(chunkStart, i));
+        }
+        noComments.push(' ');
+        i = closeIndex + 2;
+        chunkStart = i;
+        continue;
+      }
+    }
+
+    i += 1;
+  }
+
+  if (chunkStart < len) {
+    noComments.push(input.slice(chunkStart));
+  }
+
+  const stripped = noComments.join('');
+
+  // Pass 2: strip single trailing commas before } or ] outside string literals
+  const out: string[] = [];
+  let outStart = 0;
+  inString = false;
+  let prevNonWs = '';
+  const sLen = stripped.length;
+  let j = 0;
+
+  while (j < sLen) {
+    const ch = stripped[j] ?? '';
+    if (inString) {
+      if (ch === '\\') {
+        j += 2;
+        continue;
+      }
+      if (ch === '"') {
+        inString = false;
+        prevNonWs = '"';
+      }
+      j += 1;
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+      j += 1;
+      continue;
+    }
+
+    if (ch === ',') {
+      let k = j + 1;
+      while (k < sLen) {
+        const ws = stripped[k];
+        if (ws === ' ' || ws === '\t' || ws === '\r' || ws === '\n') {
+          k += 1;
+        } else {
+          break;
+        }
+      }
+      if (
+        prevNonWs !== '' &&
+        prevNonWs !== '{' &&
+        prevNonWs !== '[' &&
+        prevNonWs !== ',' &&
+        k < sLen &&
+        (stripped[k] === '}' || stripped[k] === ']')
+      ) {
+        if (j > outStart) {
+          out.push(stripped.slice(outStart, j));
+        }
+        outStart = j + 1;
+        j += 1;
+        continue;
+      }
+    }
+
+    if (ch !== ' ' && ch !== '\t' && ch !== '\r' && ch !== '\n') {
+      prevNonWs = ch;
+    }
+
+    j += 1;
+  }
+
+  if (outStart < sLen) {
+    out.push(stripped.slice(outStart));
+  }
+
+  return out.join('');
+}
+
+export interface ParseModLocaleOptions {
+  readonly knownWeaponTpls?: ReadonlySet<string> | readonly string[];
 }
 
 export function resolveItemName(
@@ -89,7 +295,10 @@ export function resolveItemNameWithOverlay(
   return { displayName: tplId, isCustom: true };
 }
 
-export function parseModLocaleJson(rawJson: string): ParseModLocaleResult {
+export function parseModLocaleJson(
+  rawJson: string,
+  options: ParseModLocaleOptions = {},
+): ParseModLocaleResult {
   if (
     rawJson.length > MAX_LOCALE_BYTES ||
     (rawJson.length > Math.floor(MAX_LOCALE_BYTES / 3) &&
@@ -97,58 +306,160 @@ export function parseModLocaleJson(rawJson: string): ParseModLocaleResult {
   ) {
     return {
       ok: false,
-      error: 'Locale file is larger than 50 MB. Check that you picked an en.json locale file.',
+      error:
+        'Mod ID file is larger than 50 MB. Check that you picked an en.json(c), .sptids, or WTT CustomItems file.',
     };
   }
 
   const trimmed = rawJson.trim();
   if (trimmed.length === 0) {
-    return { ok: false, error: 'Locale file is empty.' };
+    return { ok: false, error: 'Mod ID file is empty.' };
   }
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(trimmed);
+    parsed = JSON.parse(stripJsonc(trimmed));
   } catch (err) {
     const detail = err instanceof Error ? err.message : 'Invalid JSON syntax';
-    return { ok: false, error: `Could not parse locale JSON: ${detail}` };
+    return { ok: false, error: `Could not parse mod ID JSON: ${detail}` };
   }
 
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     return {
       ok: false,
-      error: 'Expected a JSON object mapping 24-hex item IDs (or "<id> ShortName") to names.',
+      error:
+        'Expected a JSON object from an en.json(c) locale, .sptids file, or WTT CustomItems JSON.',
     };
+  }
+
+  const seedKnownWeapons = new Set<string>();
+  if (options.knownWeaponTpls !== undefined) {
+    for (const id of options.knownWeaponTpls) {
+      const normalized = id.trim().toLowerCase();
+      if (normalized.length > 0) {
+        seedKnownWeapons.add(normalized);
+      }
+    }
   }
 
   const shortNames = new Map<string, string>();
   const fullNames = new Map<string, string>();
   const plainNames = new Map<string, string>();
+  const fallbackNames = new Map<string, string>();
+  const weaponTplSet = new Set<string>();
+  const pendingCloneChecks: Array<readonly [string, string]> = [];
 
-  for (const [key, value] of Object.entries(parsed)) {
-    if (typeof value !== 'string') continue;
-    const cleanValue = value.trim();
-    if (cleanValue.length === 0) continue;
+  function extractFromObjectEntry(id: string, entry: Record<string, unknown>): void {
+    const parentId = readOwnNonEmptyString(entry, ['parentId', 'ParentId']);
+    const cloneTpl = readOwnNonEmptyString(entry, ['itemTplToClone', 'ItemTplToClone']);
 
-    const shortMatch = SHORT_NAME_KEY_RE.exec(key);
-    if (shortMatch !== null && shortMatch[1] !== undefined) {
-      shortNames.set(shortMatch[1].toLowerCase(), cleanValue);
-      continue;
+    if (parentId !== undefined && isFirearmParentId(parentId)) {
+      weaponTplSet.add(id);
+    } else if (cloneTpl !== undefined) {
+      if (isKnownWeaponTpl(cloneTpl, seedKnownWeapons)) {
+        weaponTplSet.add(id);
+      } else {
+        pendingCloneChecks.push([id, cloneTpl.toLowerCase()]);
+      }
     }
 
-    const fullMatch = FULL_NAME_KEY_RE.exec(key);
-    if (fullMatch !== null && fullMatch[1] !== undefined) {
-      fullNames.set(fullMatch[1].toLowerCase(), cleanValue);
-      continue;
+    // WTT CustomItems locales.en ({ name, shortName } or string)
+    const rawLocales = readOwnProp(entry, ['locales', 'Locales']);
+    if (isRecord(rawLocales)) {
+      const enLocale = readOwnProp(rawLocales, ['en', 'EN', 'En']);
+      if (typeof enLocale === 'string') {
+        const cleanEn = enLocale.trim();
+        if (cleanEn.length > 0) {
+          plainNames.set(id, cleanEn);
+        }
+      } else if (isRecord(enLocale)) {
+        const enShort = readOwnNonEmptyString(enLocale, ['shortName', 'ShortName']);
+        const enName = readOwnNonEmptyString(enLocale, ['name', 'Name']);
+        if (enShort !== undefined) {
+          shortNames.set(id, enShort);
+        }
+        if (enName !== undefined) {
+          fullNames.set(id, enName);
+        }
+      }
     }
 
-    const plainMatch = PLAIN_TPL_KEY_RE.exec(key.trim());
-    if (plainMatch !== null && plainMatch[1] !== undefined) {
-      plainNames.set(plainMatch[1].toLowerCase(), cleanValue);
+    // .sptids v1 { name, shortName?, kind?, description?, parentId? }
+    const directShort = readOwnNonEmptyString(entry, ['shortName', 'ShortName']);
+    const directName = readOwnNonEmptyString(entry, ['name', 'Name']);
+    if (directShort !== undefined && !shortNames.has(id)) {
+      shortNames.set(id, directShort);
+    }
+    if (directName !== undefined && !fullNames.has(id)) {
+      fullNames.set(id, directName);
+    }
+
+    // WTT CustomItems fallback newName
+    const newName = readOwnNonEmptyString(entry, ['newName', 'NewName']);
+    if (newName !== undefined) {
+      fallbackNames.set(id, newName);
+    }
+  }
+
+  function scanRecord(record: Record<string, unknown>, allowWrapperContainers: boolean): void {
+    for (const [key, value] of Object.entries(record)) {
+      if (typeof value === 'string') {
+        const cleanValue = value.trim();
+        if (cleanValue.length === 0) continue;
+
+        const shortMatch = SHORT_NAME_KEY_RE.exec(key);
+        if (shortMatch !== null && shortMatch[1] !== undefined) {
+          shortNames.set(shortMatch[1].toLowerCase(), cleanValue);
+          continue;
+        }
+
+        const fullMatch = FULL_NAME_KEY_RE.exec(key);
+        if (fullMatch !== null && fullMatch[1] !== undefined) {
+          fullNames.set(fullMatch[1].toLowerCase(), cleanValue);
+          continue;
+        }
+
+        const plainMatch = PLAIN_TPL_KEY_RE.exec(key.trim());
+        if (plainMatch !== null && plainMatch[1] !== undefined) {
+          plainNames.set(plainMatch[1].toLowerCase(), cleanValue);
+        }
+        continue;
+      }
+
+      if (!isRecord(value)) {
+        continue;
+      }
+
+      const plainMatch = PLAIN_TPL_KEY_RE.exec(key.trim());
+      if (plainMatch !== null && plainMatch[1] !== undefined) {
+        extractFromObjectEntry(plainMatch[1].toLowerCase(), value);
+        continue;
+      }
+
+      if (allowWrapperContainers && (key === 'entries' || key === 'items' || key === 'ids')) {
+        scanRecord(value, false);
+      }
+    }
+  }
+
+  scanRecord(parsed, true);
+
+  // Resolve chained custom weapon clones within the same file (e.g. weapon B cloning custom weapon A)
+  let changed = true;
+  while (changed && pendingCloneChecks.length > 0) {
+    changed = false;
+    for (const [id, cloneTpl] of pendingCloneChecks) {
+      if (!weaponTplSet.has(id) && weaponTplSet.has(cloneTpl)) {
+        weaponTplSet.add(id);
+        changed = true;
+      }
     }
   }
 
   const merged: Record<string, string> = {};
+  for (const [id, name] of fallbackNames.entries()) {
+    merged[id] = name;
+  }
   for (const [id, name] of fullNames.entries()) {
     merged[id] = name;
   }
@@ -160,15 +471,17 @@ export function parseModLocaleJson(rawJson: string): ParseModLocaleResult {
   }
 
   const count = Object.keys(merged).length;
-  if (count === 0) {
+  const weaponTpls = [...weaponTplSet].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+  if (count === 0 && weaponTpls.length === 0) {
     return {
       ok: false,
       error:
-        'No item names found. Expected SPT locale keys ("<24-hex> ShortName" / "Name") or plain { "<24-hex>": "Name" } entries.',
+        'No custom item names or weapon IDs found. Expected SPT en.json(c) keys, .sptids entries, or WTT CustomItems JSON.',
     };
   }
 
-  return { ok: true, map: merged, count };
+  return { ok: true, map: merged, count, weaponTpls };
 }
 
 export function collectCustomDependencies(
