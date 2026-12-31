@@ -139,6 +139,10 @@ test.describe('Responsive mobile layout, accessibility, focus restoration, and C
 
     // Scroll down so the bottom-most stash build is already inside the viewport (no Playwright pre-click scroll)
     const picker = page.locator('section[aria-labelledby="picker-heading"]');
+    await picker.locator('summary', { hasText: 'Custom mod parts' }).click();
+    await expectNoHorizontalOverflow(page, '320x568 Custom mod parts disclosure');
+    await picker.locator('summary', { hasText: 'Custom mod parts' }).click();
+
     const lastBuildButton = picker.locator('ul button').last();
     await lastBuildButton.scrollIntoViewIfNeeded();
     const preClickState = await page.evaluate(() => {

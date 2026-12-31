@@ -1951,24 +1951,112 @@ export function App() {
                               </button>
                             </div>
                           </div>
-                          <p className="m-0 text-[11px] leading-relaxed text-[var(--text-muted)]">
-                            Load mod <code translate="no">en.json(c)</code>, WTT{' '}
-                            <code translate="no">CustomItems</code>, or{' '}
-                            <code translate="no">.sptids.jsonc</code> to name parts and detect
-                            stripped custom stash weapons. With{' '}
-                            <a
-                              href="https://github.com/TerribleTurtle/spt-id-lens#custom-ids-sptidsjsonc"
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-2 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
-                            >
-                              SPT ID Lens
-                            </a>{' '}
-                            in VS Code, run{' '}
-                            <code translate="no">Export .sptids.jsonc from Mod</code>, pick{' '}
-                            <code translate="no">user/mods/</code>, and load the generated{' '}
-                            <code translate="no">user/mods/.sptids.jsonc</code>.
-                          </p>
+                          <div className="space-y-1.5">
+                            <p className="m-0 text-[11px] text-[var(--text-muted)]">
+                              Name parts and detect stripped custom stash weapons with either
+                              option:
+                            </p>
+                            <div className="divide-y divide-[var(--border-subtle)] rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+                              <div className="px-2.5 py-2">
+                                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                                  <span className="text-[11px] font-semibold text-[var(--text-primary)]">
+                                    Single mod
+                                  </span>
+                                  <span className="rounded bg-[var(--bg-panel)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
+                                    No extra tools
+                                  </span>
+                                </div>
+                                <p className="mt-1 mb-0 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                                  Load a mod&apos;s{' '}
+                                  <code
+                                    translate="no"
+                                    className="rounded bg-[var(--bg-canvas)] px-1 py-0.5 text-[10.5px] text-[var(--text-primary)]"
+                                  >
+                                    en.json(c)
+                                  </code>{' '}
+                                  or WTT{' '}
+                                  <code
+                                    translate="no"
+                                    className="rounded bg-[var(--bg-canvas)] px-1 py-0.5 text-[10.5px] text-[var(--text-primary)]"
+                                  >
+                                    CustomItems
+                                  </code>{' '}
+                                  file directly above.
+                                </p>
+                              </div>
+                              <div className="px-2.5 py-2">
+                                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                                  <span className="text-[11px] font-semibold text-[var(--text-primary)]">
+                                    All mods at once
+                                  </span>
+                                  <span className="text-[10.5px] text-[var(--text-muted)]">
+                                    VS Code ·{' '}
+                                    <a
+                                      href="https://github.com/TerribleTurtle/spt-id-lens#custom-ids-sptidsjsonc"
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-2 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+                                    >
+                                      SPT ID Lens
+                                    </a>
+                                  </span>
+                                </div>
+                                <ol className="mt-1.5 mb-0 list-decimal space-y-1.5 pl-4 text-[11px] leading-5 text-[var(--text-secondary)] marker:text-[var(--text-muted)]">
+                                  <li>
+                                    In VS Code, press{' '}
+                                    <kbd
+                                      translate="no"
+                                      className="rounded border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-1 py-0.5 font-mono text-[10px] text-[var(--text-primary)]"
+                                    >
+                                      Ctrl+Shift+P
+                                    </kbd>{' '}
+                                    (or{' '}
+                                    <kbd
+                                      translate="no"
+                                      className="rounded border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-1 py-0.5 font-mono text-[10px] text-[var(--text-primary)]"
+                                    >
+                                      F1
+                                    </kbd>
+                                    ) and run{' '}
+                                    <code
+                                      translate="no"
+                                      className="box-decoration-clone break-words rounded bg-[var(--bg-canvas)] px-1 py-0.5 text-[10.5px] text-[var(--text-primary)]"
+                                    >
+                                      SPT ID Lens: Export .sptids.jsonc from Mod
+                                    </code>
+                                    .
+                                  </li>
+                                  <li>
+                                    Pick your{' '}
+                                    <code
+                                      translate="no"
+                                      className="rounded bg-[var(--bg-canvas)] px-1 py-0.5 text-[10.5px] text-[var(--text-primary)]"
+                                    >
+                                      user/mods/
+                                    </code>{' '}
+                                    folder to generate{' '}
+                                    <code
+                                      translate="no"
+                                      className="rounded bg-[var(--bg-canvas)] px-1 py-0.5 text-[10.5px] text-[var(--text-primary)]"
+                                    >
+                                      .sptids.jsonc
+                                    </code>
+                                    .
+                                  </li>
+                                  <li>
+                                    Load{' '}
+                                    <code
+                                      translate="no"
+                                      className="break-words rounded bg-[var(--bg-canvas)] px-1 py-0.5 text-[10.5px] text-[var(--text-primary)]"
+                                    >
+                                      user/mods/.sptids.jsonc
+                                    </code>{' '}
+                                    above.
+                                  </li>
+                                </ol>
+                              </div>
+                            </div>
+                          </div>
                           <ul className="workbench-scroll m-0 max-h-36 list-none space-y-1 overflow-y-auto rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2">
                             {customDependencies.map((dep) => (
                               <li

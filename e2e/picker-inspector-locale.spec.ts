@@ -112,6 +112,10 @@ test.describe('Picker groups, inspector options, attachment tree, and mod locale
     await picker.locator('summary', { hasText: 'Custom mod parts' }).click();
     await expect(picker).toContainText('Custom mod parts (3)');
     await expect(picker.getByRole('button', { name: 'Load mod IDs…' })).toBeVisible();
+    await expect(picker).toContainText('Single mod');
+    await expect(picker).toContainText('All mods at once');
+    await expect(picker).toContainText('Ctrl+Shift+P');
+    await expect(picker).toContainText('SPT ID Lens: Export .sptids.jsonc from Mod');
     const idLensDrawerLink = picker.getByRole('link', { name: 'SPT ID Lens' });
     await expect(idLensDrawerLink).toHaveAttribute(
       'href',
