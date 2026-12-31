@@ -1953,18 +1953,21 @@ export function App() {
                           </div>
                           <p className="m-0 text-[11px] leading-relaxed text-[var(--text-muted)]">
                             Load mod <code translate="no">en.json(c)</code>, WTT{' '}
-                            <code translate="no">CustomItems</code>, or a{' '}
-                            <code translate="no">.sptids.jsonc</code> exported from your installed
-                            mods with{' '}
+                            <code translate="no">CustomItems</code>, or{' '}
+                            <code translate="no">.sptids.jsonc</code> to name parts and detect
+                            stripped custom stash weapons. With{' '}
                             <a
-                              href="https://github.com/TerribleTurtle/spt-id-lens"
+                              href="https://github.com/TerribleTurtle/spt-id-lens#custom-ids-sptidsjsonc"
                               target="_blank"
                               rel="noopener noreferrer"
                               className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-2 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
                             >
                               SPT ID Lens
                             </a>{' '}
-                            to name parts and detect stripped custom stash weapons.
+                            in VS Code, run{' '}
+                            <code translate="no">Export .sptids.jsonc from Mod</code>, pick{' '}
+                            <code translate="no">user/mods/</code>, and load the generated{' '}
+                            <code translate="no">user/mods/.sptids.jsonc</code>.
                           </p>
                           <ul className="workbench-scroll m-0 max-h-36 list-none space-y-1 overflow-y-auto rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2">
                             {customDependencies.map((dep) => (

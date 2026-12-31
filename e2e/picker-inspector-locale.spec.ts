@@ -115,7 +115,7 @@ test.describe('Picker groups, inspector options, attachment tree, and mod locale
     const idLensDrawerLink = picker.getByRole('link', { name: 'SPT ID Lens' });
     await expect(idLensDrawerLink).toHaveAttribute(
       'href',
-      'https://github.com/TerribleTurtle/spt-id-lens',
+      'https://github.com/TerribleTurtle/spt-id-lens#custom-ids-sptidsjsonc',
     );
     await expect(idLensDrawerLink).toHaveAttribute('target', '_blank');
     await expect(idLensDrawerLink).toHaveAttribute('rel', 'noopener noreferrer');
