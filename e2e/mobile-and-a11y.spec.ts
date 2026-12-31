@@ -379,6 +379,25 @@ test.describe('Responsive mobile layout, accessibility, focus restoration, and C
     await page.keyboard.press('Tab');
     await expect(skipLink).toBeFocused();
 
+    // Landing header and intake card expose clear open-source links to GitHub
+    const headerSourceLink = page.locator('header').getByRole('link', { name: 'Open source' });
+    await expect(headerSourceLink).toHaveAttribute(
+      'href',
+      'https://github.com/TerribleTurtle/spt-preset-exporter',
+    );
+    await expect(headerSourceLink).toHaveAttribute('target', '_blank');
+    await expect(headerSourceLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    const landingSourceLink = page
+      .locator('section[aria-labelledby="intake-heading"]')
+      .getByRole('link', { name: 'view the source, report issues, or fork it on GitHub' });
+    await expect(landingSourceLink).toHaveAttribute(
+      'href',
+      'https://github.com/TerribleTurtle/spt-preset-exporter',
+    );
+    await expect(landingSourceLink).toHaveAttribute('target', '_blank');
+    await expect(landingSourceLink).toHaveAttribute('rel', 'noopener noreferrer');
+
     // Polite live region announces sample load
     await page.getByRole('button', { name: 'Try a sample' }).click();
     const liveRegion = page.locator('[role="status"][aria-live="polite"]');
@@ -386,13 +405,22 @@ test.describe('Responsive mobile layout, accessibility, focus restoration, and C
       'Loaded 3 weapon builds from sample-spt-profile.json.',
     );
 
+    // Desktop workbench header keeps a subtle Source link
+    const workbenchHeaderSourceLink = page.locator('header').getByRole('link', { name: 'Source' });
+    await expect(workbenchHeaderSourceLink).toHaveAttribute(
+      'href',
+      'https://github.com/TerribleTurtle/spt-preset-exporter',
+    );
+    await expect(workbenchHeaderSourceLink).toHaveAttribute('target', '_blank');
+    await expect(workbenchHeaderSourceLink).toHaveAttribute('rel', 'noopener noreferrer');
+
     // Footer links have exact href, target="_blank", and rel="noopener noreferrer"
     const footerNav = page.locator('footer nav[aria-label="Project links"]');
     const expectedFooterLinks = [
       { name: 'SPT ID Lens', href: 'https://github.com/TerribleTurtle/spt-id-lens' },
       { name: 'SPT Data Diff', href: 'https://github.com/TerribleTurtle/spt-data-diff' },
       { name: 'terribleturtles.dev', href: 'https://terribleturtles.dev' },
-      { name: 'GitHub', href: 'https://github.com/TerribleTurtle/spt-preset-exporter' },
+      { name: 'Open source (MIT)', href: 'https://github.com/TerribleTurtle/spt-preset-exporter' },
       { name: 'Ko-fi', href: 'https://ko-fi.com/terribleturtles' },
     ];
     for (const linkInfo of expectedFooterLinks) {
