@@ -72,6 +72,14 @@ GitHub Actions (`.github/workflows/ci.yml` and `.github/workflows/deploy.yml`) r
 
 Shipped milestones, verified SPT/WTT schema references, and explicitly out-of-scope decisions are tracked in [BACKLOG.md](BACKLOG.md).
 
+## Contributing
+
+This project is open source under the [MIT License](LICENSE). Bug reports, schema fixes, and pull requests are welcome:
+
+1. Fork the repository and run `npm install && npm run dev` to test locally.
+2. Run the full verification suite (`npm run typecheck && npm run lint && npm test -- --run && npm run build && npm run test:e2e`) before opening a PR.
+3. Keep the app 100% browser-local (zero runtime network requests and no bundled game assets).
+
 ## How this is built
 
 AI writes the code; I handle the design, testing, and maintenance.

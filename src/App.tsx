@@ -11,6 +11,7 @@ import {
   CodeIcon,
   CrosshairMarkIcon,
   FileCodeIcon,
+  GitHubIcon,
   LayersIcon,
   RefreshIcon,
   UploadIcon,
@@ -1268,6 +1269,15 @@ export function App() {
 
           {session !== null ? (
             <div className="flex shrink-0 items-center gap-2">
+              <a
+                href="https://github.com/TerribleTurtle/spt-preset-exporter"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hidden min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-transparent px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)] md:inline-flex"
+              >
+                <GitHubIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>Source</span>
+              </a>
               <button
                 type="button"
                 onClick={() => {
@@ -1386,7 +1396,18 @@ export function App() {
                 ) : null}
               </div>
             </div>
-          ) : null}
+          ) : (
+            <a
+              href="https://github.com/TerribleTurtle/spt-preset-exporter"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+            >
+              <GitHubIcon className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">Open source</span>
+              <span className="sm:hidden">Source</span>
+            </a>
+          )}
         </div>
       </header>
 
@@ -1526,6 +1547,18 @@ export function App() {
                 <p className="m-0">
                   Supports Weapon Presets, Trader Assorts, Quest Rewards, and standalone Weapon
                   Builds.
+                </p>
+                <p className="m-0">
+                  Open source (MIT) —{' '}
+                  <a
+                    href="https://github.com/TerribleTurtle/spt-preset-exporter"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
+                  >
+                    view the source, report issues, or fork it on GitHub
+                  </a>
+                  .
                 </p>
               </div>
             </div>
@@ -2238,7 +2271,7 @@ export function App() {
               rel="noopener noreferrer"
               className="rounded font-medium text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent-amber)] hover:decoration-[var(--accent-amber)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-amber)]"
             >
-              GitHub
+              Open source (MIT)
             </a>
             <span aria-hidden="true" className="text-[var(--border-strong)]">
               ·
